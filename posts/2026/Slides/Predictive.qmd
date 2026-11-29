@@ -30,7 +30,8 @@ format:
     controls-layout: bottom-right
     self-contained-math: true
     shift-heading-level-by: -1
-    toc: false
+    toc: true
+    toc-title: 今日の内容
     number-sections: true
     theme: serif
     show-slide-number: all
@@ -43,6 +44,12 @@ include-in-header:
                 <style>
                 .title, .subtitle, .quarto-title-author-name, .quarto-title-affiliation, .date {
                   font-family: "Gill Sans", sans-serif !important;
+                }
+                .reveal #TOC > nav {
+                  font-size: 2.4em;
+                }
+                #粒子数-1000-cpu-時間３秒で実験してみる tbody td {
+                  border-bottom: 0;
                 }
                 </style>
 description: |
@@ -69,7 +76,9 @@ slide:
 めちゃくちゃ統計に使えるかもしれん……．
 
 1. モデル誤特定が大標本極限で検出できる
-2. Model check に使える情報をたくさん含んでいる
+2. Model check に使える
+  
+    → 特に「パラメータのどこを疑えば良いか？」が直感的に判る
 
 ### ベイズの変分論的特徴付け
 
@@ -100,9 +109,9 @@ Q^*=\operatorname*{arg\,min}_{Q\in\mathcal Q}
 \right\}.
 $$
 
-### Predictively Oriented Posterior の定義 (1/2)
+### Predictively Oriented Posterior の定義
 
-Generalised Bayes / Gibbs posterior は一般の scoring rule $S$ と learning rate $\lambda_n$ に関して
+Generalised / Gibbs posterior は一般の scoring rule $S$ と learning rate $\lambda_n$ に関して
 $$
 Q_n^{\mathrm{GB}}
 =
@@ -116,6 +125,8 @@ Q_n^{\mathrm{GB}}
 \right\}.
 $$
 
+:::: {.r-stack}
+::: {.fragment .fade-out fragment-index=0 style="margin: 0;"}
 @McLatchie+2026 は $S$ と積分の順番を入れ替える．$Q$-predictive を
 $$
 P_Q=\int P_\theta\,dQ(\theta)
@@ -133,22 +144,10 @@ S(P_Q,x_i)
 \operatorname{KL}(Q\Vert\Pi)
 \right\}.
 $$
+:::
 
-### Predictively Oriented Posterior の定義 (2/2)
-
-$$
-Q_n^{\mathrm{GB}}
-=
-\operatorname*{arg\,min}_{Q\in\mathcal P(\Theta)}
-\left\{
-\frac1n\sum_{i=1}^n
-\int S(P_\theta,x_i)\,Q(d\theta)
-+
-\frac1{\lambda_n}
-\operatorname{KL}(Q\Vert\Pi)
-\right\}
-$$
-は $\lambda_n\to\infty$ のとき，誤特定下で１点に集中することが見えてる：
+::: {.fragment fragment-index=0 style="margin: 0;"}
+$Q_n^{\mathrm{GB}}$ は $\lambda_n\to\infty$ のとき，誤特定下で１点に集中することが見えてる：
 $$
 \frac1n\sum_{i=1}^n\int S(P_\theta,x_i)\,dQ(\theta)\xrightarrow{n\to\infty}\iint S(P_\theta,x)\,P_0(dx)Q(d\theta)
 $$
@@ -160,6 +159,8 @@ $$
 $$
 Q^*\in\operatorname*{arg\,inf}_{Q\in\mathcal{P}(\Theta)}S(P_Q,P_0).
 $$
+:::
+::::
 
 ### Illustration 1: Adaptive Concentration
 
@@ -177,6 +178,9 @@ $$
 
 ### Illustration 2: Robustness to Misspecification
 
+
+:::: {.r-stack}
+::: {.fragment .fade-out fragment-index=0 style="margin: 0;"}
 説明変数 $z_i\overset{\text{iid}}{\sim}N_2(0,I_2)$ と正規誤差の線型モデル
 $$
 x_i=z_i^\top\theta+\varepsilon_i\qquad \varepsilon_i\overset{\text{iid}}{\sim}N(0,1)
@@ -187,7 +191,7 @@ $$
   
     （例１）実は誤差の裾が重かった：$\varepsilon_i\overset{\text{iid}}{\sim}t_3$
 
-2. **Nontrivially Misspecified** (NT): $P_{\theta^*}=P_{Q^*}$
+2. **Nontrivially Misspecified** (NT): $P_{\theta^*}\neq P_{Q^*}$
   
     （例２）真の係数は $\theta_2=2$ と $\theta_2=-2$ に二峰性を持つものだった：
     $$
@@ -196,18 +200,20 @@ $$
 
     （例２）だけを仮定した場合は $P_{0}=P_{Q^*}$ が成り立つ．これを **Convex Recovery** (CR) と呼ぶ．
     両方仮定すると $P_0\notin\operatorname{Conv}(P_Q)$．
+:::
 
-### Illustration 2: Robustness to Misspecification
-
+::: {.fragment fragment-index=0 style="margin: 0;"}
 ![（注）x, y の scale を揃えると縦長なのは NT, CR．まず Gibbs の MMD 損失は縦に鈍感．KDE の等高線を描く際に共分散が山の形を縦方向に引き延ばしてしまう artifact が入っている．](Predictive/linear-regression-posteriors.svg){fig-align="center"}
+:::
+::::
 
 ### Comparison 1: 大標本ロジスティック回帰で成功率予測
 
 put の成功／失敗 $x\in\{0,1\}$ を距離 $z\in\mathbb{R}$ から予測するロジスティック回帰
 $$
-\operatorname{P}[X=1\,|\,z,\theta]=\big(1+\exp(\theta_1+\theta_2z)\big)^{-1}
+\operatorname{P}[X=1\,|\,z,\theta]=\big(1+\exp(-\theta_1-\theta_2z)\big)^{-1}
 $$
-を考える．データは $n=5988$ [@Gelman-Nolan2002] で，Bayes 事後分布と Gibbs 事後分布はほとんど１点に集中する．
+を考える．データは $n=5988$ [@Berry1996] で，Bayes 事後分布と Bayesian bootstrap はほとんど１点に集中する．
 
 ![PrO は近距離では結果はばらつかないが，遠距離でばらつくのが見える．加えて二峰性が見えるのでモデルに構造を入れることも考え得る．上段の帯は $\pm1$ 標準偏差（95\% 信用区間は広すぎる）．下部は KDE．](Predictive/figure5.svg){fig-align="center"}
 
@@ -246,7 +252,99 @@ put の腕は長距離ではっきり分かれる．そのときの値で「上�
 
 → mixture model を fit してプレイヤーを分類するという自然な後続解析が見えてくる．クラスターごとの log-odds の違いとかも出せるだろう．
 
+### 幾何モデルを使った追加解析
+
+:::: {.r-stack}
+::: {.fragment .fade-out fragment-index=0 style="margin: 0;"}
+
+幾何モデルを使った解析が @Lai+2026 Section 4.1 にある．
+
+::: {.callout-note icon="false" title="Golf putting の幾何モデル [@Broadie2012]"}
+
+成功確率を「正しい角度で撃って」「正しい強さでも撃てた」確率とする：
+
+$$
+p_{\text{geom}}(x)=\operatorname{P}[|A|\le\alpha(x)]\operatorname{P}[x\le U(x)\le x+3],
+$$
+$$
+\text{狙った角度}:\quad A\sim N(0,\sigma^2_a),\quad \alpha(x):=\arcsin\left(\frac{R-r}{x}\right),
+$$
+$$
+\text{狙った距離}:\quad U(x)=(x+1)(E+1),\quad E\sim N(0,\sigma^2_d).
+$$
+ただし $R$ はカップの半径，$r$ はボールの半径とする．最後に
+
+$$
+\frac{Y_j}{n_j}\sim N(p_j,\sigma_j^2),\quad\sigma_j^2:=\frac{p_j(1-p_j)}{n_j}+\sigma^2_y
+$$
+によって尤度を定める．パラメータは $(\sigma_a,\sigma_d,\sigma_y)$．
+
+:::
+:::
+
+::: {.fragment fragment-index=0 style="margin: 0;"}
+![ロジットリンクの関数形が誤特定されていたことが大きかった模様．Geometric model では PrO も極めて集中している．Predictive VI (PVI) は不確実性を過大評価も過小評価もし得る．](Predictive/figure3-prior-0-20.svg){width="100%"}
+
+@McLatchie+2026 では Bernoulli モデルを使っていたところ，上図左は二項モデルにロジスティックリンクを用いた．すると事後平均はさらにズレたが，PrO の幅は狭まった（！）．
+:::
+::::
+
+### 別データの場合
+
+@Lai+2026 Section 4.1 では @McLatchie+2026 Section 4.2 とは別のデータ（ @Broadie2012 のデータ，$n=1,253,196$）を用いており，こちらではさらに fit が良い．
+
+![別データの場合](Predictive/figure3-prior-0-20_別データ.svg)
+
+## 理論：リスク解析
+
+### Scoring rule の正則性に対する仮定
+
+::: {.callout-important title="Assumption [@McLatchie+2026 Section 3.1]" icon="false"}
+
+1. 任意の $x$ について $S(-,x)$ は凸関数，付随するダイバージェンス $D_S$ も各引数について凸．
+2. 正数列 $0<r_n\searrow0$ が存在して
+  $$
+  \operatorname{E}\left[\sup_{Q\ll\Pi}\left|\frac{1}{n}\sum_{i=1}^nS(P_Q,X_i)-S(P_Q,P_0)\right|\right]\lesssim r_n
+  $$
+
+:::
+
+１の前半により，Jensen の不等式から
+$$
+\Delta(Q,x)
+=\underbrace{\mathbb E_Q[S(P_\theta,x)]}_{\text{Gibbs の損失}}
+-\underbrace{S(P_Q,x)}_{\text{PrO の損失}}
+\ge 0.
+$$
+$\operatorname{MMD}^2$ スコアは２を $r_n=\log n/\sqrt{n}$ に関して満たす．
+
+### Gibbs 事後分布との違い
+
+予測分布 $P$ の $S$ に関する超過リスクを $R(P):=D_S(P,P_0)$ と表す．
+$$
+R_{\mathrm{single}}=\inf_{\theta\in\Theta} R(P_\theta),\qquad R_{\mathrm{mix}}=\inf_{Q\in\mathcal{P}(\Theta)} R(P_Q).
+$$
+
+::: {.callout-tip icon="false" title="Theorem 1 [@McLatchie+2026]"}
+
+前述の仮定の下，収束レートを $\nu_n:=\frac{\log n}{\sqrt{n}}\land r_n$ と定めると
+
+1. モデルが正しく特定されているとき，$\operatorname{E}[R(P_{Q_n})]\le\operatorname{E}[R(P_{Q_n^{\text{GB}}})]+O(\nu_n)$．
+2. NT では $R_{\text{mix}}<R_{\text{single}}$ かつ $\operatorname{E}[R(P_{Q_n})]-R_{\text{mix}}=O(\nu_n)$．
+3. 特に CR では $\operatorname{E}[R(P_{Q_n})]=O(\nu_n)$．
+
+:::
+
+### 例：２値分類
+
+### Probability Calibration
+
+### 例：赤方偏移
+
 ## 計算
+
+* 近似分布に対して MCMC が可能．
+* 粒子数 $m$ を上げると，近似誤差は減るが状態空間が高次元になる．
 
 ### 相関粒子系 / SMC への帰着
 
@@ -264,6 +362,91 @@ $$
 d\Theta_t=-\bigg(\lambda_n\mathcal{W}(Q_t)(\Theta_t)-\nabla\log\pi(\Theta_t)\bigg)\,dt+\sqrt{2}\,dB_t
 $$
 が記述する分布の発展 $(Q_t)$ が満たす．この SDE は平均場近似によってシミュレートできる．
+
+{{< include ../../../assets/_preamble.qmd >}}
+
+### MCMC の適用：WGF よりも緩和の速い系をデザインする
+
+SDE の $m$ 粒子による平均場近似は $\Theta^m$ 上に平衡分布
+$$
+Q_{n,m}(d\theta_{1:m})
+\,\propto\,
+\exp\!\left[-m\lambda_n
+S_n\!\left(\frac1m\sum_{j=1}^mP_{\theta_j}\right)\right]
+\prod_{j=1}^m\Pi(d\theta_j).
+$$
+を持つ．これは density が評価できるので MCMC が実行可能で，より精度を上げられる（粒子数 $m$ の有限性による誤差は残るが，離散化誤差は除去できる）．
+
+<br>
+
+::: {.callout-tip title="Lemma 2 [@McLatchie+2026MCMC]" icon="false"}
+
+いくつかの仮定の下で，$Q_{n,m}$ の粒子平均 $\ov{Q}_{n,m}$ と PrO posterior $Q_n$ との乖離は
+$$
+\operatorname{KL}(\ov{Q}_{n,m},Q_n)\le\frac{\lambda_n}{m}.
+$$
+
+:::
+
+### 対数スコアの場合は Gibbs sampling が可能
+
+$\alpha:=m\lambda_n/n$ とまとめると
+$$
+Q_{n,m}(d\theta_{1:m})
+\,\propto\,
+\left(\prod_{i=1}^n\frac{1}{m}\sum_{j=1}^mp_{\theta_j}(x_i)\right)^\alpha
+\prod_{j=1}^m\Pi(d\theta_j).
+$$
+ちょうど等重みを持った $m$-混合モデルの尤度の $\alpha$ 乗に見える．$\alpha\in\mathbb{N}^+$ のとき，補助変数 $c_{ij}$ をデータ $x_i$ を何回クラスタ番号 $j\in\{1,\cdots,m\}$ に帰属させたかのカウンターとすると，
+
+1. 割当数 $C\mid\theta_{1:m},x$ を $c_i\overset{\text{iid}}\sim\operatorname{Mult}_\alpha(\rho_{i,1:m})$ から更新する：$\rho_{i,j}:=\frac{p_{\theta_j}(x_i)}{\sum_{\ell=1}^mp_{\theta_\ell}(x_i)}$
+2. 粒子 $\theta_{1:m}\mid C,x$ をそれぞれ独立に更新する
+
+という blocked Gibbs update によりサンプリングできる [@McLatchie+2026MCMC Proposition 1]．
+2 には Metropolis 法を使うので Metropolis-within-Gibbs になる．
+
+### 性能は？：原論文に関する注意
+
+![@McLatchie+2026MCMC から．粒子数 $m=2$ の設定で，WGF で時間平均も取っているのに注意．](Predictive/figure1.png){fig-align="center"}
+
+とあるが，手法同士にかけている CPU 時間が違く，これを揃えると違いは消える：
+
+![WGF の離散化 stepsize を，論文内のものからもっと細かくしていった様子．再右端でも必要な CPU 時間は blocked Gibbs と同等．](Predictive/wgf_comparison.svg){fig-align="center"}
+
+### 粒子数 1000 + CPU 時間３秒で実験してみる
+
+![CPU 時間３秒時点での 1000 粒子の位置の経験分布](Predictive/figure1_m1000_terminal.svg){fig-align="center"}
+
+| 手法 | 全更新数 | 2つの山の近傍に入った割合 | 全域のKS距離 |
+|:---|---:|---:|---:|
+| WGF | 1,862 | 44.5% | 0.297 |
+| MALA | 1,987 | 42.7% | 0.308 |
+| Blocked Gibbs | 641 | 98.9% | 0.075 |
+
+::: aside
+ただし２峰の間の混合には問題がある．保存した 321 時点すべてで正の粒子は 529 個．正峰の割合は 52.9% で基準の 59.9% とはまだ差がある．
+:::
+
+### 実験：補助変数 $C$ が非常に良い
+
+![多峰性にはまだ苦しむ．描画区間に入った質量は，C なし HMC が 30.7%，C あり HMC が 52.8%，C あり FECMC が 49.5%．黒線は 59.1%．](Predictive/HMC-HMC-FECMC.svg){fig-align="center"}
+
+| 手法 | 2つの山の近傍に入った割合 | 全域のKS距離 |
+|:---|---:|---:|
+| HMC（$C$ なし） | 70.0% | 0.181 |
+| HMC（$C$ あり） | 98.9% | 0.076 |
+| FECMC（$C$ あり） | 98.9% | 0.114 |
+
+## 例１：ボストン住宅価格のモデリング
+
+## 例２：米国大統領選の投票率モデリング
+
+## References {.unlisted .unnumbered visibility="uncounted"}
+
+* [@McLatchie+2026] 統計的な意義とサンプリング法までまとめた中心的な論文
+* [@McLatchie+2026MCMC] MCMC を用いたより効率的なサンプリングを提案し，より複雑な例を含む．
+* [@Lai+2026] 同じ目的関数に変分法を用い，さらに大規模な例に適用する．^[prior の代わりに posterior に対する正則化を行うことも提案している．]
+* [@Shen+2025] 一番最初の論文．scoring rule を squared MMD に限った場合．
 
 ## References {.unlisted .unnumbered visibility="uncounted"}
 
