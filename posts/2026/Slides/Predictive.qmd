@@ -162,7 +162,7 @@ $$
 :::
 ::::
 
-### 他手法との関連：log score のとき
+### 他手法との関連：$S(P,x)=-\log p(x)$ のとき
 
 各観測 $x_i$ ごとに潜在パラメータ $\theta_i$ があり，それに共通する prior $Q$ を置いた階層モデル
 $$
@@ -170,7 +170,9 @@ $$
 $$
 の $Q$ を（経験）ベイズ推定している，と見れる [@West2026]．KL 項が $Q$ 自体への prior と見れる．
 
-目的関数から KL 項を外すと NPMLE に一致する．
+この設定は大変古く，目的関数から KL 項を外した場合に当たる NPMLE が使用されていた [@Robbins1951]．@Kiefer-Wolfowitz1956 の推定量とも呼ばれる．
+
+Transformer による in-context 生成も，文脈ごとに予測最適なモデル平均を学ぶという意味で近似的に PrO 事後予測とみなせる [@Fu+2026]．
 
 ### Illustration 1: Adaptive Concentration
 
@@ -311,7 +313,7 @@ $$
 
 ::: {.callout-important title="Assumption [@McLatchie+2026 Section 3.1]" icon="false"}
 
-1. 任意の $x$ について $S(-,x)$ は凸関数，付随するダイバージェンス $D_S$ も各引数について凸．
+1. 任意の $x$ について $S(-,x)$ は凸関数，付随するダイバージェンス / 超過リスク $D_S$ も各引数について凸．
 2. 正数列 $0<r_n\searrow0$ が存在して
   $$
   \operatorname{E}\left[\sup_{Q\ll\Pi}\left|\frac{1}{n}\sum_{i=1}^nS(P_Q,X_i)-S(P_Q,P_0)\right|\right]\lesssim r_n
@@ -345,11 +347,76 @@ $$
 
 :::
 
-### 例：２値分類
+### CR の例：２値分類
+
+:::: {.r-stack}
+::: {.fragment .fade-out fragment-index=0 style="margin: 0;"}
+共変量 $\{(x^{(0)}_i,x^{(1)}_i)\}_{i=1}^n\in[-2,2]^2=:\mathcal{X}$ に対して $y_i\in\{0,1\}$ が次のように決まるとする：
+
+![](Predictive/SVM.svg)
+
+決定規則 $g:\mathcal{X}\to\{0,1\}$ に対する $0$-$1$ リスク $R_{01}(g):=\operatorname{E}[1_{\{g(X)\ne Y\}}]$ を考えると，全部ベイズ最適になる．
+:::
+
+::: {.fragment .fade-in-then-out fragment-index=0 style="margin: 0;"}
+:::: {.columns}
+::: {.column width="30%"}
+![](Predictive/figure8.svg)
+:::
+::: {.column width="70%"}
+ロジスティック回帰
+
+$$
+Y\sim\operatorname{Ber}(p),\quad\operatorname{logit}(p)=\beta^\top x
+$$
+
+を通じてベイズモデリングすると，$n=1000$ ではもうベイズでは $\widehat{p}(x)$ はほぼ１点に集中する：
+
+$$
+\widetilde{p}_{\text{Bayes}}(x)\approx\operatorname{logitsic}(\widehat{\beta}_1x^{(0)}+\widehat{\beta}_2x^{{(1)}})
+$$
+
+が PrO はそうではない．
+:::
+::::
+![](Predictive/figure8-fixed-x-probabilities.svg)
+:::
+
+::: {.fragment fragment-index=1 style="margin: 0;"}
+![log loss に関するリスク（交差エントロピー）は，Bayes は頭打ちになるが，PrO はベイズリスクに $n\to\infty$ で収束する．](Predictive/figure9.svg)
+:::
+::::
 
 ### Probability Calibration
 
+::: {.callout-tip icon="false" title="Corollary 2 [@McLatchie+2026]"}
+
+前述の仮定に加え，CR のシナリオを仮定する．さらに，$D_S(P_n,P_0)\to0$ のとき $P_n\Rightarrow P_0$ が起こるとする（例：log loss, $\operatorname{MMD}^2$）．このとき，任意の $P_0$-連続な可測集合 $C$ に関して，
+
+$$
+|P_{Q_n}[C]-P_0[C]|\xrightarrow[n\to\infty]{\operatorname{P}}0.
+$$
+
+:::
+
+::: {.callout-tip icon="false" title="Theorem 2 [@McLatchie+2026]"}
+
+特に log score $S(P,x)=-\log p(x)$ についてはさらに強く，任意の可測集合列 $\{C_n\}$ について $P_{Q_n}[C_n]=1-\alpha\;\text{a.s.}$ ならば，
+$$
+\operatorname{E}[P_0[C_n]]\xrightarrow{\text{a.s.}}[n\to\infty]0.
+$$
+
+:::
+
 ### 例：赤方偏移
+
+実際の波長 $\lambda_{\text{rest}}$ と観測波長 $\lambda_{\text{obs}}$ の比について，$Z=\lambda_{\text{obs}}/\lambda_{\text{rest}}-1$ を **赤方偏移** という．これを測光データ
+$$
+x=(m_u-m_g,m_g-m_r,m_r-m_i,m_i-m_z,m_r)
+$$
+の２次関数 $\phi$ で全 77,834 天体を回帰 $Z|x,\beta\sim N(\phi(x)^\top\beta,\widehat{\sigma}^2)$ する．$u,g,r,i,z$ は帯域で $m_u,m_g,m_r,m_i,m_z$ が等級．$\widehat{\sigma}^2$ は OLS の残差を代入しておく．
+
+![（左）裾の重い誤特定が見つかっており，これが被覆確率に大きな影響を及ぼしている（中央）様子がわかる．](Predictive/赤方偏移.svg)
 
 ## 計算
 
@@ -466,7 +533,7 @@ $$
 :::
 
 ::: {.fragment fragment-index=0 style="margin: 0;"}
-$S(P,x)=\log p(x)$ のとき，
+$S(P,x)=-\log p(x)$ のとき，
 $$
 \begin{align*}
   \phi_{t+1}&\gets\phi_t-\eta_t\nabla_\phi\mathcal{L}(Q_{\phi_t})\\
@@ -475,15 +542,91 @@ $$
 $$
 という最適化を，各観測 $x_i$ でのスコア
 $$
-\nabla_\phi\log p_{Q_\phi}(x_i)=\nabla_\phi\log\paren{\int_\Theta p(y_i|\theta)q_\phi(\theta)\,d\theta}\approx\wt{g}_{i,M}
+-\nabla_\phi\log p_{Q_\phi}(x_i)=-\nabla_\phi\log\paren{\int_\Theta p(y_i|\theta)q_\phi(\theta)\,d\theta}\approx\wt{g}_{i,M}
 $$
 を $M$ 粒子の Monte Carlo 推定をし，これを $I_t\subset[n]$ というサイズ $B$ のミニバッチで平均しつつ行う．
+
+Biased SGD [@Hu+2020] になる．KL 項を除いた場合のアルゴリズムは実はすでにある [@Vandegar+2021]．
 :::
 ::::
 
 ## 例１：ボストン住宅価格
 
+低次元大標本統計の可視化にすごく強い．
+
+### データとモデル
+
+:::: {.columns}
+::: {.column width="40%"}
+![](Predictive/figure10-network-blue.svg){width="100%"}
+:::
+
+::: {.column width="60%"}
+$n=506$ 地区の住宅価格の中央値 $y_i$ が集計されたデータ [@Harrison-Rubinfeld1978] ．
+
+CAR (Conditional Autoregression) モデル [@Besag1974] を想定する：
+
+$$
+Y_i|\theta\sim N(\theta m_i,\sigma^2)
+$$
+$$
+m_i=\frac{1}{|\mathcal{N}(i)|}\sum_{j\in\mathcal{N}(i)}y_i.
+$$
+
+$\sigma^2$ には OLS 残差を代入する．
+:::
+::::
+
+### Scoring Rule の違い
+
+![](Predictive/figure10-posteriors-nll.svg){fig-align="center"}
+
+50,000 前後に当たる $\theta\approx1.3$ の小さい峰は censoring による [@Gilley-Pace1996]．
+
 ## 例２：米国大統領選の投票率 {#sec-ex2}
+
+モデル検証のモデルケース．@Gelman2014 の高速再検証．
+
+### データとモデル
+
+2000 年 11 月に $N=68,643$ 人に投票したかを訊いたデータ [@Ghitza-Gelman2013]．共変量は州 $i\in[51]$，民族 $j\in[4]$，所得 $x\in[5]$．
+
+$c=(i,j,x)$ を共変量とした二項回帰モデルを４つ考える：
+$$
+Y_c|\theta\sim\operatorname{Bin}(N_c,p_c),\qquad\eta_c=\operatorname{logit}(p_c)
+$$
+
+1. 州ごとの切片項のみ $\eta_c=a_i$
+2. 州＋民族ごとの切片項 $\eta_c=a_i+b_j$
+3. ＋共通の所得効果 $a_i+b_j+dx$
+4. 州ごとに変動する所得効果 $a_i+b_j+d_ix$
+
+最後はパラメータの全体 $\theta$ が 106 次元に至る．
+
+### PrO で誤特定の有無を見分けることができる
+
+モデル４から生成したシミュレーションデータでの illustration
+
+![](Predictive/Figure_4.svg)
+
+### 実データでの結果
+
+Alaska, Kentucky, Michigan, Wisconsin に注目すると，モデル３では州によって分散が違う（所得群1の標準偏差は順に 0.36, 0.34, 0.10, 0.07）が，モデル４を入れると一気に不確実性が減る．共通の傾き 0.291 が，AK では 0.062，KY では 0.609 になる．オッズ比で言うと，所得群が1段階高い層で AK で約 1.06 倍，KY で約 1.84 倍．
+
+![](Predictive/Figure_5.svg)
+
+### PVI という手法
+
+@Lai+2026 はこの解析で KL 項を目的関数に入れていない．パラメータ $\theta$ での二項確率を $L_c(\theta)$ とすると，
+
+| 手法 | 最大化する量 |
+|:---|:---|
+| 通常のVI | $\displaystyle \sum_c \operatorname{E}_q\!\left[\log L_c(\theta)\right] - \mathrm{KL}(q,\pi)$ |
+| 対数スコアのPVI | $\displaystyle \sum_c \log \operatorname{E}_q\!\left[L_c(\theta)\right]$ |
+
+: VIとPVIの目的関数 {#tbl-vi-pvi}
+
+それぞれ実行時間は 6000 反復で約 15 秒と 21 秒．論文は 20 万反復．
 
 ## References {.unlisted .unnumbered visibility="uncounted"}
 
