@@ -1,0 +1,371 @@
+---
+title: "俺のための Julia 入門（０）スタートアップガイド"
+subtitle: "インストール・特徴・パッケージ管理"
+author: "司馬博文"
+date: 9/5/2020
+date-modified: 1/1/2025
+categories: [Julia, 俺のためのJulia入門]
+image: Files/julia.png
+abstract-title: 概要
+abstract: Julia はスクリプト言語とコンパイル言語の良いとこどりを目指して開発された言語である．Matlab のような数学的な記述ができ，C のような実行速度を保ち，Python のような汎用性を持ち，Shell のようなモジュール性を持つ．
+bibliography: 
+    - ../../../assets/2023.bib
+    - ../../../assets/2024.bib
+csl: ../../../assets/apalike.csl
+code-fold: false
+execute:
+    cache: true
+listing: 
+    -   id: lst-embedding
+        type: grid
+        grid-columns: 1
+        contents:
+            - "Julia5.qmd"
+        date-format: iso
+        fields: [title,image,date,subtitle,categories]
+---
+
+{{< include ../../../assets/_preamble.qmd >}}
+
+## Julia × Quarto の始め方
+
+### はじめに
+
+Julia は [Why We Created Julia](https://julialang.org/blog/2012/02/why-we-created-julia/) の文書と共に，2/14/2012 に公開された科学計算向けの言語である．論文 [@Bezanson+2017] が発表されてすぐ，2018 年にはバージョン 1.0 がリリースされた．
+
+現在の最新は，12/26/2023 リリースの `v1.10.0` である．
+
+::: {.callout-tip appearance="simple" icon="false" title="リンク集"}
+* [Julia Documentation](https://docs.julialang.org/en/v1/)
+* [Julia Discourse](https://discourse.julialang.org/)
+* [Julia Forem](https://forem.julialang.org/)
+:::
+
+### Quarto で始める Julia
+
+Quarto は Jupyter を通じて，Pytho, R だけでなく Julia もサポートしている．^[[Quarto -- Using Julia](https://quarto.org/docs/computations/julia.html)]
+
+```{julia}
+#| label: fig-parametric
+#| fig-cap: "Parametric Plots"
+#| code-fold: true
+
+using Plots
+
+plot(sin, 
+    x->sin(2x), 
+    0, 
+    2π, 
+    leg=false, 
+    fill=(0,:lavender))
+```
+
+::: {.callout-important title="Julia のインストール方法" icon="false"}
+
+Quarto で Julia を始めるために，最も簡便なインストール方法は [こちら](https://quarto.org/docs/computations/julia.html#installation)．
+
+1. まずは [Julia をインストール](https://julialang.org/downloads/)
+    
+    ```zsh
+    curl -fsSL https://install.julialang.org | sh
+    ```
+
+    すると，`julia` コマンドで対話的セッションを開始できる．これを Julia では **REPL** (**Read-Eval-Print Loop**) と呼ぶ．
+2. 続いて，Quarto で `julia` ブロックを動かすには，`IJulia` パッケージをインストールする．次を REPL で実行する：
+
+    ```julia
+    using Pkg
+    Pkg.add("IJulia")
+    using IJulia
+    notebook()
+    ```
+
+    これで，Jupyter Notebook で Julia を使うことができる．^[Jupyter Notebook をインストールしていない場合，`install Jupyter via Conda, y/n? [y]: n` の確認がなされる．これに `y` で応えると，`Conda.jl` パッケージを通じて，`Miniconda` から最小限の Jupyter 環境がインストールされ，グローバル環境は変わらない．]
+3. [`Revise.jl`](https://timholy.github.io/Revise.jl/stable/) も追加すると，Julia セッションを再起動するためが省ける
+
+    ```julia
+    using Pkg
+    Pkg.add("Revise")
+    ```
+4. Jupyter Cache も追加すると，ソースが変わらない限りその出力がキャッシュされ，再実行が控えられる．
+
+    ```julia
+    using Conda
+    Conda.add("jupyter-cache")
+    ```
+
+```{=html}
+<a class="embedly-card" href="https://docs.julialang.org/en/v1/manual/getting-started/">Getting Started</a><script async src="//cdn.embedly.com/widgets/platform.js" charset="UTF-8"></script>
+```
+
+:::
+
+
+::: {.callout-important title="Julia （カーネル）のアップデート方法" icon="false"}
+
+[`juliaup`](https://github.com/JuliaLang/juliaup) を用いれば極めて簡単にできる．
+
+```zsh
+juliaup update
+```
+
+その後，
+```zsh
+jupyter kernelspec list
+```
+で表示されるカーネルもアップデートする必要がある．アップデートは再インストールによる：
+
+```julia
+using IJulia
+installkernel("Julia")
+```
+
+:::
+
+### パッケージ管理
+
+Julia を始めるにあたって最も心強いのは，Julia 独自のパッケージマネジャー [`Pkg`](https://julialang.github.io/Pkg.jl/v1/) の存在である．
+
+`julia`キーワードで立ち上がる対話的実行環境 REPL（第 [-@sec-REPL] 節）において，`]` キーでパッケージモードに入り，`add` でパッケージを追加する．
+
+```julia
+(@v1.10) pkg> status  # または st
+```
+
+でパッケージの情報が表示される．
+
+```julia
+(@v1.10) pkg> update  # または up
+```
+
+でアップデートが可能である．
+
+::: {.callout-important title="トラブルシューティング" collapse="true" icon="false"}
+
+```julia
+(@v1.10) pkg> status --outdated -m
+```
+
+により，アップデートがあるパッケージの一覧を得ることができる．
+
+ものによっては，アップデートを阻害している依存関係が見れる．
+
+```julia
+(@v1.10) pkg> rm Example
+```
+
+:::
+
+### プロジェクト
+
+パッケージ管理システム `Pkg` が提供する環境分離システムの単位を **プロジェクト** という．^[正確には，`Project.toml`（と`Manifest.toml`）により定義される写像がプロジェクトである．]
+
+`generate`は新たなディレクトリと，`Project.toml` と `src/MyPackage.jl` を作成する．
+
+```julia
+(@v1.10) pkg> generate MyProject
+```
+
+`activate .` はパスを引数に取り，そのディレクトリにある `Project.toml` を有効化する．
+
+```julia
+(@v1.10) pkg> activate MyProject
+```
+
+引数なしで `activate` を実行することで，デフォルトの環境に戻る．
+
+```julia
+(@v1.10) pkg> instantiate
+```
+
+は，working directory にプロジェクトファイル（`Project.toml` と `Manifest.toml`）を作成する．
+
+### 数学表記
+
+何よりコードの見た目の特徴に，**LaTeX コマンドと数学記号が使える** ことがある．
+
+law tex を打って tab を押すと処理されるのである！
+
+```{julia}
+α = 2  # \alpha と打って tab を押すと処理される．
+β = 3
+γ = α + β
+
+println("α + β = $γ")
+```
+
+加えて，プロットのタイトルにも使える：
+
+```{julia}
+#| code-fold: true 
+using Plots
+
+plot(1:10, (1:10).^2, title="Plot of \$y = x^2\$")
+```
+
+これと合わせ，変数名にはUnicodeが許される．`÷`, `^` などの使用が直感的に行える．
+
+```{julia}
+÷
+```
+
+```{julia}
+x = 2^3  # 2の3乗
+println("2^3 = $x")
+```
+
+また，変数の前に数値をつけると暗黙に乗算と解釈する．
+
+そのほかにも関数定義など，数学的にも直感的に読める，文芸的プログラミングの精神が込められている言語である．
+
+### Shell コマンド
+
+```julia
+pwd()
+cd()
+```
+
+などのコマンドが使える．
+
+## 概要
+
+<!-- ### 基本文法
+
+* indexing は`1`から．
+* `[]`の用法は２つ
+    * concatenation
+    * indexing
+* `:`の用法
+    * slicing -->
+
+### クラス構造
+
+::: {.callout-tip appearance="simple" icon="false"}
+* 組み込み型，組み込み関数はいずれも `Base` クラスに属する．
+:::
+
+### Read-Eval-Print Loop {#sec-REPL}
+
+`julia` コマンドで起動される
+
+* `—project`
+    * `—project=@.` の略記．
+    * 現在のディレクトリ `.` にある `Project.toml` によるプロジェクトを有効化する，
+    * PERL における activate コマンドに対応する．
+    * 環境変数 `JULIA_PROJECT` を `@.` に変更することと等価．
+
+
+* `Ctrl+D` か `exit()` で終了
+* `ans`：直近の evaluated term が格納されて居る．
+
+５つのモードがある．
+
+::: {.callout-important appearance="simple" icon="false" title="REPL ５つのモード"}
+1. Juliaモード
+2. help：`?` で発動．backspace で戻る．使いやすい！
+3. package：`]` で発動．標準では GitHub のリポジトリ上の任意のモジュールがインストール可能．
+4. shell：`;` で発動
+5. search
+:::
+
+
+
+## Julia パッケージについて
+
+### [`Pkg`](https://julialang.github.io/Pkg.jl/v1/)
+
+`]`で package mode に入る．
+
+```julia
+pkg> add <package name>  # 追加
+using <filename without extension>  # 使用
+help  # 使用可能なコマンドの一覧
+```
+
+* `st` (= `status`の alias)
+    * 現在のプロジェクトがどの config file によるかの確認
+        * デフォルトは `Status ~/.julia/environments/v1.5/Project.toml`
+        * こういうデフォルトプロジェクトはユーザー固有になる（ホームディレクトリの下にあるから）
+    * 現在インストールされている外部パッケージの状態
+* `rm` (= `remove`の alias)
+    * install した package を消去する
+* `up` (= `update`の alias)
+    * 引数無しで用いると，install している全ての package の更新
+* `gc` (garbage collection)
+    * package の追加・削除・消去を繰り返すと不要なデータが蓄積するらしい．これを自動的に削除してくれる．
+
+
+### パッケージの構造
+
+Config file としては TOML (Tom's Obvious, Minimal Language) 形式を採用している．可読性も高い．
+
+::: {.callout-tip appearance="simple" icon="false" title="TOML の構文"}
+
+* ディクショナリ構造に明確にマッピングされるように設計されている
+* TOML の構文は，大部分がキーと値の組
+    1. `key = "value"`
+    2. `[テーブル名]`
+    3. `# コメント`
+    の3種類からなる．
+
+:::
+
+### `Project.toml` と `Manifest.toml`
+
+* Project.toml
+    * 現在の Project が依存している package を管理する．
+        * package としてダウンロードした directory にある Project.toml を読んで，依存パッケージもダウンロードするようになっている．
+    * プロジェクト自体のメタデータや依存パッケージの一覧が収められているテーブル．
+    * 開発者も書き足せる．
+        * project 名など．
+    * [deps] テーブルには，(package 名) = “UUID” が納められている．
+        * こういうのは人間が書くものではない．UUID 複雑．これをするのが Add command の実装に他ならない．
+* Manifest.toml
+    * 実際に Julia の実行時に使うべきパッケージの正確な version やインストール場所を管理するテーブル．
+    * このファイルは，package maneger が Project.toml を参照しながら依存解決して生成する．
+
+::: {.callout-important appearance="simple" icon="false" title="プロジェクト起動のコマンド"}
+
+* `activate .`
+    * Project.toml を読み込んで，新たなプロジェクトを実行する．
+    * Prompt 名が新たなプロジェクト名に更新される．
+    * install されている package も刷新される．
+        * これはうまくできているなぁ！
+    * REPL じゃない時は`—project=@.`オプションで julia から実行する．
+
+:::
+
+### Package 作成
+
+基本的には [`PkgTemplates.jl` パッケージ](https://github.com/JuliaCI/PkgTemplates.jl) を使うのが良い．次の記事も参照：
+
+::: {#lst-embedding}
+:::
+
+::: {.callout-tip appearance="simple" icon="false" title="Julia パッケージに必要な要素"}
+
+* README.md
+* LICENSE
+* Project.toml
+* src
+    * source code
+    * Package名と同じ名前の.jlファイル．
+* test
+    * test code
+* docs
+    * documentation
+* deps
+    * パッケージの依存ライブラリやビルドスクリプトを収める
+    * 継続的インテグレーションのための設定ファイル
+* Manifest.toml は開発環境に特異的で，バージョン管理ツール（GitHub）で共有しないのが一般的．
+
+:::
+
+::: {.callout-important appearance="simple" icon="false" title="パッケージ作成のコマンド"}
+
+* `generate MyPackage`
+    * MyPackage ディレクトリを作り，その中に Project.toml と src/MyPackage.jl を作る．
+    * Project.toml には，UUID を毎回ランダムに生成し，version や name や author が登録される．
+* こうしてつくった MyPackage はすぐに `using MyPackage` と `MyPackage.greet()` で呼べる．
+
+:::

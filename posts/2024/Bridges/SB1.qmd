@@ -1,0 +1,177 @@
+---
+title: "拡散モデルからシュレディンガー橋へ"
+subtitle: "Iterative Proportional Fitting アルゴリズムについて"
+author: "司馬博文"
+date: 8/3/2024
+date-modified: 10/11/2024
+categories: [Process, Sampling, P(X)]
+image: Files/SB.svg
+bibliography: 
+    - ../../../assets/2023.bib
+    - ../../../assets/2024.bib
+    - ../../../assets/2025.bib
+csl: ../../../assets/apalike.csl
+abstract-title: 概要
+abstract: |
+  拡散モデルは「データ過程をノイズに還元する Langevin ダイナミクスを時間反転する」という発想に基づいており，画像と動画の生成・条件付き生成タスクに関して 2024 年時点で最良の方法の１つである．
+  この発想を正確なサンプリング法に昇華するためには，[@Deming-Stephan1940] の Iterative Proportional Fitting アルゴリズムを用いることができる．
+  この方法は拡散モデルによる条件付き生成の加速法として [@Shi+2022] によって提案された．
+  こうして得る拡散過程は Schrödinger Bridge とも呼ばれ，エントロピー最適輸送と深い関わりを持つ．
+listing: 
+    -   id: diffusion-listing
+        type: grid
+        sort: false
+        contents:
+            - "SB0.qmd"
+            - "../Samplers/NF3.qmd"
+            - "../Samplers/DD1.qmd"
+        date-format: iso
+        fields: [title,image,date,subtitle]
+    # -   id: lst-embedding
+    #     type: grid
+    #     sort: false
+    #     grid-columns: 1
+    #     grid-item-align: center
+    #     contents:
+    #         - "../Samplers/DD1.qmd"
+    #     date-format: iso
+    #     fields: [title,image,date,subtitle]
+---
+
+## 関連記事一覧 {.unnumbered .unlisted}
+
+::: {#diffusion-listing}
+:::
+
+{{< include ../../../assets/_preamble.qmd >}}
+
+## Schrödinger 橋としての条件付き生成 {#sec-DSBPM}
+
+### はじめに
+
+雑音除去過程（OU 過程の時間反転）を事後分布 $p(x|y)$ からの正確なサンプリングに用いるには，OU 過程の遷移密度 $(p_t(x_t|y))_{t\in[0,T]}$ の終端分布に関する近似的な関係
+$$
+p_T(x_T|y)\approx\rN_d(0,I_d)
+$$
+を正確に成り立たせる必要がある．
+
+これは OU 過程の代わりに Schrödinger 橋を用いることに相当する．
+
+Schrödinger 橋を用いたサンプラーは [@Bernton+2019], [@DeBortoli+2021], [@Shi+2022] で提案された．
+
+### 定義
+
+前述の OU 過程の分布を $\bP_y\in\cP(C([0,T];\cX))$ と表そう．OU 過程がエルゴード性を持とうとも，このままでは $(\bP_y)_t=\rN_d(0,I_d)$ は近似的にしか成り立たない．
+
+**Schrödinger 橋 (SB)** とは，$\bP:=\bP_{y}\otimes\delta_{p(y)}$ から最も KL 乖離度が小さい分布
+$$
+\Pi^*:=\argmin_{\Pi\in\cA}\KL(\Pi,\bP),
+$$ {#eq-SB-problem}
+$$
+\cA:=\Brace{\Pi\in\cP(C([0,T];\cX\times\cY))\,\middle|\,\begin{array}{l}\Pi_0\sim p(x,y)dxdy,\\\Pi_T=\rN_d(0,I_d)\otimes p(y)dy\end{array}},
+$$
+に従う確率過程をいう．
+
+ただし，$\delta_{p(y)}:=p(y)dy\otimes\rU([0,T])$ は $X_0\sim p(y)dy$ を決めたのちに動かない過程 $X_t\equiv X_0$ が $C([0,T];\cY)$ 上に定める確率分布とした．
+
+### SB を使ったサンプリング
+
+SB 問題 ([-@eq-SB-problem]) の解は表示
+$$
+\Pi^*=\bP^*_{y}\otimes\delta_{p(y)}
+$$
+を持つ．
+
+そのため，仮に $\bP^*_y$ に従う過程の時間反転 $(Z_t^y)$ がシミュレーションできたならば，ランダム性の種 $Z_T^y\sim\rN_d(0,I_d)$ とラベル $y$ を初期条件として $(Z_t^y)$ で流すことで，
+$$
+Z_0^y\sim p(x|y)dx,\qquad p(y)\das
+$$
+を得ることになる．
+
+問題は $\Pi^*,\bP^*_y$ を計算し，これそシミュレーションすることである．
+
+## シミュレーション法
+
+SB 問題 ([-@eq-SB-problem]) の解 $\Pi^*$ は **逐次的比例フィッティング** (IPF: Iterative Proportional Fitting) により得られる．
+
+### IPF とは
+
+::: {.callout-tip appearance="simple" icon="false" title="IPF の歴史"}
+
+IPF アルゴリズムと method of iterative propotions の名前は離散的な形で [@Deming-Stephan1940] が分割表データ解析の研究で提案している．
+
+その手続きを [@Ireland-Kullback1968] が距離の最小化として特徴付け，[@Kullback1968] が確率密度に対しても一般化した．
+
+ただし，この確率密度に対するアルゴリズムは [@Fortet1940] が Schrödinger 方程式の研究ですでに提案しているものである．
+
+:::
+
+IPF は元々，指定した２つの確率ベクトル $r\in(0,\infty)^{d_r},c\in(0,\infty)^{d_c}$ を周辺分布に持つ結合分布（カップリング）のうち，指定の行列 $W\in M_{d_rd_c}(\R_+)$ に最も近い KL 乖離度を持つカップリングを見つけるための逐次アルゴリズムである [@Kurras2015]．
+
+種々の分野で再発見され，複数の名前を持っているようである．少なくとも，Sheleikhovskii 法，Kruithof アルゴリズム，Furness 法，Sinkhorn-Knopp アルゴリズム，RAS 法など [@Kurras2015]．^[また，行列スケーリングを通じた最小情報コピュラとの関連を [@Bedford+2016], [@清智也2021] が指摘している．]
+
+$W$ の成分が正である場合は，[@Sinkhorn1967] がアルゴリズムの収束と解の一意性を示している．^[ただし [@Sinkhorn1967] は [@Deming-Stephan1940] にも [@Fortet1940] にも言及しておらず，Markov 連鎖の遷移確率の推定という文脈で研究している．]
+
+しかし，$W$ の成分が零を含む場合，零成分の位置に依存してアルゴリズムは収束しないことがあり得ることを [@Sinkhorn-Knopp1967] が $d_r=d_c=1$ の場合について示している．
+
+### アルゴリズム
+
+IPF アルゴリズムは観念的には，OU 過程の分布 $\bP=\bP_y\otimes\delta_{p(y)}$ からはじめ，２つの周辺分布制約
+$$
+\Pi_0(x_0,y_0)=p(x_0,y_0)=:\Pi_{\text{data}}(x_0,y_0)
+$$
+$$
+\Pi_T=\rN_d(0,I_d)\otimes p(y_T)dy_T=:\Pi_{\text{prior}}
+$$
+のうち片方のみを満たすもののうち，KL 距離を最小にする解への射影を返していく：
+$$
+\Pi^{2n+1}:=\argmin_{\Pi\in\cP(C([0,T];\cX\times\cY))}\BRace{\KL(\Pi,\Pi^{2n})\,\bigg|\,\Pi_T=\Pi_{\text{prior}}},
+$$
+$$
+\Pi^{2n+2}:=\argmin_{\Pi\in\cP(C([0,T];\cX\times\cY))}\BRace{\KL(\Pi,\Pi^{2n+1})\,\bigg|\,\Pi_0=\Pi_{\text{data}}}.
+$$
+
+今回の場合，
+$$
+\Pi^{2n+1}=\bP_{y_T}^{2n+1}\otimes\delta_{p(y)},\qquad\Pi^{2n+2}=\bP^{2n+2}_{y_0}\otimes\delta_{p(y)},
+$$
+と分解される．
+
+ただし奇数回実施後の $\bP_{y_T}^{2n+1}$ は次で定まるノイズをデータにする過程 $(Z_t)$ の時間反転とした：
+$$
+dZ_t=f_{T-t}^{2n+1}(Z_t,y_T)\,dt+dW_t,\qquad Z_0\sim\rN_d(0,I_d),f_t^{2n+1}(x_t,y):=-f_t^{2n}(x_t,y)+\nabla_{x}\log\Pi^{2n}_t(x_t|y),
+$$
+一方で偶数回実施後の $\bP_{y_0}^{2n+2}$ は次で定まるデータをノイズにする過程 $(X_t)$ の経路測度となる：
+$$
+dX_t=f^{2n+2}_t(X_t,y_0)\,dt+dB_t,\qquad X_0\sim p(x|y_0)\,dx,f_t^{2n+2}(x_t,y):=-f_t^{2n+1}(x_t,y)+\nabla_x\log\Pi_t^{2n+1}(x_t|y).
+$$
+
+ただし初期分布は OU 過程 $\bP_y$ とするから，$f^0_t(x_t)=-x_t/2$．
+
+つまり IPF は OU 過程が時刻 $T$ で正確に不変分布に到達しているようにするために，ドリフト項 $f_t$ を逐次的に修正する過程と見れる．
+
+### IPF の近似方法
+
+最初のイテレーション $n=0$ における $\bP^1_y$ が雑音除去拡散 DD に対応する．
+
+[DD をスコアマッチングによって学習した](SB0.qmd) ように，$\bP^2_y,\bP^3_y,\cdots$ と逐次的にスコアマッチングを実行することが考えられる．
+
+この際には **mean-matching** [@DeBortoli+2021], [@Shi+2022] に基づく効率的なアルゴリズムが与えられている．
+
+## 文献紹介 {.appendix .unnumbered}
+
+### SB の応用 {.appendix .unnumbered}
+
+I^2^SB [@Liu+2023I2SB] のプロジェクトページは [こちら](https://i2sb.github.io/)．
+
+Text-to-Speech にも応用されている [@Chen+2023SB]．
+
+### エントロピー最適輸送との関係 {.appendix .unnumbered}
+
+1. Langevin 動力学は，平衡分布との KL 乖離度を最小化する Wasserstein 勾配流になっている [@Jordan+1998], [4.4節 @Figalli-Glaudo2023]．
+2. その [時間反転過程](../Samplers/DD1.qmd) は OU 過程からの KL 乖離度とエネルギーの和を，$\ov{Y}_T\sim p_0$ の境界条件の下最小化する過程になっている．
+3. さらに境界条件を加えたものが SB である．
+
+[鈴木大慈氏のスライド](https://drive.google.com/file/d/1ipWPVNBpFy5GlQqXtSbbhB0gAJUld-yd/view) も参照．
+
+機械学習の観点からは，エントロピー正則化項を，帰納バイアスを入れる方法として再解釈することができる [@Koshizuka-Sato2023], [@Isobe+2024]．

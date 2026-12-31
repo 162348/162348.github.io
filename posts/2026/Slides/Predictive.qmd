@@ -1,0 +1,672 @@
+---
+title: "Predictively Oriented Posterior 入門"
+# subtitle: "Deriving an analytic expression for transport coefficients"
+author: "司馬博文"
+date: "12/8/2026"
+categories: [Bayesian Statistics]
+image: Predictive/heart_uniform_wgf.gif
+format:
+  html: default
+  revealjs: 
+    title-slide-attributes:
+      data-background-image: "Predictive/heart_uniform_wgf.gif"
+      data-background-size: cover
+      data-background-position: center
+      data-background-color: "#F0F1EB"
+      data-background-opacity: "0.5"
+    output-file: Predictive_Slides.html
+    footer: |
+      Predictively Oriented Posterior 入門
+    toc-depth: 1
+    slide-number: true
+    chalkboard: 
+      buttons: false
+    preview-links: auto
+    logo: ../../../assets/profile.jpg
+    css: ../../../assets/slides.css
+    scrollable: true
+    smaller: true
+    controls: true
+    controls-layout: bottom-right
+    self-contained-math: true
+    shift-heading-level-by: -1
+    toc: true
+    toc-title: 今日の内容
+    number-sections: true
+    theme: serif
+    show-slide-number: all
+    include-in-header: ../../../assets/forSlides.html
+    tbl-cap-location: bottom
+    margin: 0.05
+    comments: false
+include-in-header: 
+            - text: |
+                <style>
+                .title, .subtitle, .quarto-title-author-name, .quarto-title-affiliation, .date {
+                  font-family: "Gill Sans", sans-serif !important;
+                }
+                .reveal #TOC > nav {
+                  font-size: 2.4em;
+                }
+                #粒子数-1000-cpu-時間３秒で実験してみる tbody td {
+                  border-bottom: 0;
+                }
+                </style>
+description: |
+  Revealjs slides are [[here]{.underline}](Predictive_Slides.html)．
+comment: false
+bibliography: 
+    - ../../../assets/2023.bib
+    - ../../../assets/2024.bib
+    - ../../../assets/2025.bib
+    - ../../../assets/2026.bib
+csl: ../../../assets/apalike.csl
+html-math-method: katex
+revealjs-plugins:
+  - pointer  # shortcut q (https://github.com/quarto-ext/pointer)
+slide:
+  event-title: 論文紹介
+  # event-url: https://csp.web.nitech.ac.jp/pages/events/2026-NOREMIA-symposium/
+  place: 統数研院生室
+  time: 13:00-14:00
+---
+
+## 枠組みと使い方
+
+めちゃくちゃ統計に使えるかもしれん……．
+
+1. モデル誤特定が大標本極限で検出できる
+2. Model check に使える
+  
+    → 特に「パラメータのどこを疑えば良いか？」が直感的に判る
+
+### ベイズの変分論的特徴付け
+
+通常の Bayesian posterior は，次の分布空間上の最適化問題の解と見れる [@Zellner1988]：
+$$
+Q^*=
+\operatorname*{arg\,min}_{Q\in\mathcal P(\Theta)}
+\left\{
+-\sum_{i=1}^n
+\mathbb E_Q[\log p_\theta(x_i)]
++
+\operatorname{KL}(Q\Vert\Pi)
+\right\}.
+$$
+
+@Knoblauch+2022 は，
+
+1. 一般の分布族 $\mathcal{Q}\subset\mathcal{P}(\Theta)$ (Variational Inference)
+2. 一般の divergence $D$ [@Knoblauch+2022]
+3. 一般の損失関数 $\ell$ [@Bissiri+2016]
+
+を持った一般化を考える：
+$$
+Q^*=\operatorname*{arg\,min}_{Q\in\mathcal Q}
+\left\{
+\sum_{i=1}^n\mathbb E_Q[\ell(\theta,x_i)]
++D(Q\Vert\Pi)
+\right\}.
+$$
+
+### Predictively Oriented Posterior の定義
+
+Generalised / Gibbs posterior は一般の scoring rule $S$ と learning rate $\lambda_n$ に関して
+$$
+Q_n^{\mathrm{GB}}
+=
+\operatorname*{arg\,min}_{Q\in\mathcal P(\Theta)}
+\left\{
+\frac1n\sum_{i=1}^n
+\int S(P_\theta,x_i)\,Q(d\theta)
++
+\frac1{\lambda_n}
+\operatorname{KL}(Q\Vert\Pi)
+\right\}.
+$$
+
+:::: {.r-stack}
+::: {.fragment .fade-out fragment-index=0 style="margin: 0;"}
+@McLatchie+2026 は $S$ と積分の順番を入れ替える．尤度 $P_\theta$ の $Q$-mixture（$Q$ を posterior としたときの predictive）を
+$$
+P_Q=\int P_\theta\,dQ(\theta)
+$$
+と定めると，
+$$
+Q_n^{\mathrm{PrO}}
+=
+\operatorname*{arg\,min}_{Q\in\mathcal P(\Theta)}
+\left\{
+\frac1n\sum_{i=1}^n
+S(P_Q,x_i)
++
+\frac1{\lambda_n}
+\operatorname{KL}(Q\Vert\Pi)
+\right\}.
+$$
+:::
+
+::: {.fragment fragment-index=0 style="margin: 0;"}
+$Q_n^{\mathrm{GB}}$ は $\lambda_n\to\infty$ のとき，誤特定下で１点に集中することが見えてる：
+$$
+\frac1n\sum_{i=1}^n\int S(P_\theta,x_i)\,dQ(\theta)\xrightarrow{n\to\infty}\iint S(P_\theta,x)\,P_0(dx)Q(d\theta)
+$$
+なので分布は次の１点 $\theta^*$ に集中する：
+$$
+\theta^*:=\operatorname*{arg\,inf}_{\theta\in\Theta}S(P_\theta,P_0).
+$$
+一方で PrO では $\{P_\theta\}$ の $Q$-mixture の中から選ばれる：
+$$
+Q^*\in\operatorname*{arg\,inf}_{Q\in\mathcal{P}(\Theta)}S(P_Q,P_0).
+$$
+:::
+::::
+
+### 他手法との関連：$S(P,x)=-\log p(x)$ のとき
+
+各観測 $x_i$ ごとに潜在パラメータ $\theta_i$ があり，それに共通する prior $Q$ を置いた階層モデル
+$$
+\theta_i\overset{\text{iid}}{\sim}Q,\qquad x_i|\theta_i\sim P_{\theta_i}
+$$
+の $Q$ を MAP 推定していると見れる [@West2026]．KL 項が $Q$ 自体への prior と見れる．
+
+この設定は大変古く，目的関数から KL 項を外した場合に当たる NPMLE が使用されていた [@Robbins1951]．@Kiefer-Wolfowitz1956 の推定量とも呼ばれる．
+
+Transformer による in-context 生成も，文脈ごとに予測最適なモデル平均を学ぶという意味で近似的に PrO 事後予測とみなせる [@Fu+2026]．
+
+### Illustration 1: Adaptive Concentration
+
+分散 $\sigma^2=1$ 既知の Gaussian location family
+$$
+\mathcal M_{\Theta}:=\{N(\theta,1)\}
+$$
+と prior $\theta\sim N(0,1)$, squared MMD $S=\operatorname{MMD}^2$ を用いて，種々の母分布 $P_0$ を $n=10^3$ の大規模データから推定すると次の通り：
+
+![Comparison of [PrO posterior predictives]{.color-blue} and [Gibbs posterior predictives]{.color-unite} in a well-specified and three misspecified regimes. Grey bars indicate a histogram of the observed data.](Predictive/mmd-illustrations.svg)
+
+::: aside
+[@McLatchie+2026 Section 2.1] このモデルについて，事後分布 $Q\mapsto P_Q$ 予測分布の対応は Gaussian smoothing になる．
+:::
+
+### Illustration 2: Robustness to Misspecification
+
+
+:::: {.r-stack}
+::: {.fragment .fade-out fragment-index=0 style="margin: 0;"}
+説明変数 $z_i\overset{\text{iid}}{\sim}N_2(0,I_2)$ と正規誤差の線型モデル
+$$
+x_i=z_i^\top\theta+\varepsilon_i\qquad \varepsilon_i\overset{\text{iid}}{\sim}N(0,1)
+$$
+で $x_i$ を回帰し，prior $\theta\sim N_2(0,I_2)$, squared MMD $S=\operatorname{MMD}^2$ で推論する．
+
+1. **Trivially Misspecified** (T): $P_{\theta^*}=P_{Q^*}$
+  
+    （例１）実は誤差の裾が重かった：$\varepsilon_i\overset{\text{iid}}{\sim}t_3$
+
+2. **Nontrivially Misspecified** (NT): $P_{\theta^*}\neq P_{Q^*}$
+  
+    （例２）真の係数は $\theta_2=2$ と $\theta_2=-2$ に二峰性を持つものだった：
+    $$
+    \theta_2=2(-1)^{\xi_i} \quad\text{with}\quad \xi_i\overset{\text{iid}}{\sim}\operatorname{Ber}(1/2)
+    $$
+
+    （例２）だけを仮定した場合は $P_{0}=P_{Q^*}$ が成り立つ．これを **Convex Recovery** (CR) と呼ぶ．
+    両方仮定すると $P_0\notin\operatorname{Conv}(P_Q)$．
+:::
+
+::: {.fragment fragment-index=0 style="margin: 0;"}
+![（注）x, y の scale を揃えると縦長なのは NT, CR．まず Gibbs の MMD 損失は縦に鈍感．KDE の等高線を描く際に共分散が山の形を縦方向に引き延ばしてしまう artifact が入っている．](Predictive/linear-regression-posteriors.svg){fig-align="center"}
+:::
+::::
+
+### Comparison 1: 大標本ロジスティック回帰で成功率予測
+
+put の成功／失敗 $x\in\{0,1\}$ を距離 $z\in\mathbb{R}$ から予測するロジスティック回帰
+$$
+\operatorname{P}[X=1\,|\,z,\theta]=\big(1+\exp(-\theta_1-\theta_2z)\big)^{-1}
+$$
+を考える．データは $n=5988$ [@Berry1996] で，Bayes 事後分布と Bayesian bootstrap はほとんど１点に集中する．
+
+![PrO は近距離では結果はばらつかないが，遠距離でばらつくのが見える．加えて二峰性が見えるのでモデルに構造を入れることも考え得る．上段の帯は $\pm1$ 標準偏差（95\% 信用区間は広すぎる）．下部は KDE．](Predictive/figure5.svg){fig-align="center"}
+
+### Comparison 2: Model Check にものすごく使える！
+
+:::: {.r-stack}
+::: {.fragment .fade-out fragment-index=0}
+$z$ の成功確率に与える marginal effect の事後平均を視覚化すると次の通り：
+$$
+\int_{\mathbb{R}^2}\frac{\partial\operatorname{P}[X=1\,|\,z,\theta]}{\partial z}\,Q(d\theta)
+=\int_{\mathbb{R}^2}\theta_2\operatorname{P}[X=1\,|\,z,\theta]\operatorname{P}[X=0\,|\,z,\theta]\,Q(d\theta)
+$$
+:::
+
+::: {.fragment .fade-in-then-out fragment-index=0}
+> Unlike for the Bayes and Martingale posteriors, the marginal effects obtained from the PrO posterior at each distance are rich multimodal distributions, and [allow a more fine-grained model criticism]{.color-unite}.
+:::
+
+::: {.fragment fragment-index=1}
+> [...] which once again reaffirms our previous observations: there seem to be [two relevant sub-groups in the data]{.color-unite}, and middle distances seem the most informative at discriminating between them.
+:::
+
+::::
+
+![4~6 feet が最悪で，それよりも近いか遠いと良い影響を与える！？しかも PrO を見ると事後平均が重いだけで mode はほとんど動いてないように見える．代わりに裾の重さと mode の数が変わっている．](Predictive/figure6.svg){fig-align="center"}
+
+### Comparison 3: Model Check にまだまだ使える
+
+$$
+\operatorname{Log-Odds}:=\log\frac{\operatorname{P}[X=1\,|\,z,\theta]}{\operatorname{P}[X=0\,|\,z,\theta]}=\theta_1+\theta_2z
+$$
+
+![](Predictive/figure7.svg){fig-align="center"}
+
+put の腕は長距離ではっきり分かれる．そのときの値で「上級者」が単離できるかもしれない．
+
+→ mixture model を fit してプレイヤーを分類するという自然な後続解析が見えてくる．クラスターごとの log-odds の違いとかも出せるだろう．
+
+### 幾何モデルを使った追加解析
+
+:::: {.r-stack}
+::: {.fragment .fade-out fragment-index=0 style="margin: 0;"}
+
+幾何モデルを使った解析が @Lai+2026 Section 4.1 にある．
+
+::: {.callout-note icon="false" title="Golf putting の幾何モデル [@Broadie2012]"}
+
+成功確率を「正しい角度で撃って」「正しい強さでも撃てた」確率とする：
+
+$$
+p_{\text{geom}}(x)=\operatorname{P}[|A|\le\alpha(x)]\operatorname{P}[x\le U(x)\le x+3],
+$$
+$$
+\text{狙った角度}:\quad A\sim N(0,\sigma^2_a),\quad \alpha(x):=\arcsin\left(\frac{R-r}{x}\right),
+$$
+$$
+\text{狙った距離}:\quad U(x)=(x+1)(E+1),\quad E\sim N(0,\sigma^2_d).
+$$
+ただし $R$ はカップの半径，$r$ はボールの半径とする．最後に
+
+$$
+\frac{Y_j}{n_j}\sim N(p_j,\sigma_j^2),\quad\sigma_j^2:=\frac{p_j(1-p_j)}{n_j}+\sigma^2_y
+$$
+によって尤度を定める．パラメータは $(\sigma_a,\sigma_d,\sigma_y)$．
+
+:::
+:::
+
+::: {.fragment fragment-index=0 style="margin: 0;"}
+![ロジットリンクの関数形が誤特定されていたことが大きかった模様．Geometric model では PrO も極めて集中している．Predictive VI (PVI) は不確実性を過大評価も過小評価もし得る．](Predictive/figure3-prior-0-20.svg){width="100%"}
+
+@McLatchie+2026 では Bernoulli モデルを使っていたところ，上図左は二項モデルにロジスティックリンクを用いた．すると事後平均はさらにズレたが，PrO の幅は狭まった（！）．
+:::
+::::
+
+### 別データの場合
+
+@Lai+2026 Section 4.1 では @McLatchie+2026 Section 4.2 とは別のデータ（ @Broadie2012 のデータ，$n=1,253,196$）を用いており，こちらではさらに fit が良い．
+
+![別データの場合](Predictive/figure3-prior-0-20_別データ.svg)
+
+## 理論：リスク解析
+
+### Scoring rule の正則性に対する仮定
+
+::: {.callout-important title="Assumption [@McLatchie+2026 Section 3.1]" icon="false"}
+
+1. 任意の $x$ について $S(-,x)$ は凸関数，付随するダイバージェンス / 超過リスク $D_S$ も各引数について凸．
+2. 正数列 $0<r_n\searrow0$ が存在して
+  $$
+  \operatorname{E}\left[\sup_{Q\ll\Pi}\left|\frac{1}{n}\sum_{i=1}^nS(P_Q,X_i)-S(P_Q,P_0)\right|\right]\lesssim r_n
+  $$
+
+:::
+
+１の前半により，Jensen の不等式から
+$$
+\Delta(Q,x)
+=\underbrace{\mathbb E_Q[S(P_\theta,x)]}_{\text{Gibbs の損失}}
+-\underbrace{S(P_Q,x)}_{\text{PrO の損失}}
+\ge 0.
+$$
+$\operatorname{MMD}^2$ スコアは２を $r_n=\log n/\sqrt{n}$ に関して満たす．
+
+### Gibbs 事後分布との違い
+
+予測分布 $P$ の $S$ に関する超過リスクを $R(P):=D_S(P,P_0)$ と表す．
+$$
+R_{\mathrm{single}}=\inf_{\theta\in\Theta} R(P_\theta),\qquad R_{\mathrm{mix}}=\inf_{Q\in\mathcal{P}(\Theta)} R(P_Q).
+$$
+
+::: {.callout-tip icon="false" title="Theorem 1 [@McLatchie+2026]"}
+
+前述の仮定の下，収束レートを $\nu_n:=\frac{\log n}{\sqrt{n}}\land r_n$ と定めると
+
+1. モデルが正しく特定されているとき，$\operatorname{E}[R(P_{Q_n})]\le\operatorname{E}[R(P_{Q_n^{\text{GB}}})]+O(\nu_n)$．
+2. NT では $R_{\text{mix}}<R_{\text{single}}$ かつ $\operatorname{E}[R(P_{Q_n})]-R_{\text{mix}}=O(\nu_n)$．
+3. 特に CR では $\operatorname{E}[R(P_{Q_n})]=O(\nu_n)$．
+
+:::
+
+### CR の例：２値分類
+
+:::: {.r-stack}
+::: {.fragment .fade-out fragment-index=0 style="margin: 0;"}
+共変量 $\{(x^{(0)}_i,x^{(1)}_i)\}_{i=1}^n\in[-2,2]^2=:\mathcal{X}$ に対して $y_i\in\{0,1\}$ が次のように決まるとする：
+
+![](Predictive/SVM.svg)
+
+決定規則 $g:\mathcal{X}\to\{0,1\}$ に対する $0$-$1$ リスク $R_{01}(g):=\operatorname{E}[1_{\{g(X)\ne Y\}}]$ を考えると，全部ベイズ最適になる．
+:::
+
+::: {.fragment .fade-in-then-out fragment-index=0 style="margin: 0;"}
+:::: {.columns}
+::: {.column width="30%"}
+![](Predictive/figure8.svg)
+:::
+::: {.column width="70%"}
+ロジスティック回帰
+
+$$
+Y\sim\operatorname{Ber}(p),\quad\operatorname{logit}(p)=\beta^\top x
+$$
+
+を通じてベイズモデリングすると，$n=1000$ ではもうベイズでは $\widehat{p}(x)$ はほぼ１点に集中する：
+
+$$
+\widetilde{p}_{\text{Bayes}}(x)\approx\operatorname{logitsic}(\widehat{\beta}_1x^{(0)}+\widehat{\beta}_2x^{{(1)}})
+$$
+
+が PrO はそうではない．
+:::
+::::
+![](Predictive/figure8-fixed-x-probabilities.svg)
+:::
+
+::: {.fragment fragment-index=1 style="margin: 0;"}
+![log loss に関するリスク（交差エントロピー）は，Bayes は頭打ちになるが，PrO はベイズリスクに $n\to\infty$ で収束する．](Predictive/figure9.svg)
+:::
+::::
+
+### Probability Calibration
+
+::: {.callout-tip icon="false" title="Corollary 2 [@McLatchie+2026]"}
+
+前述の仮定に加え，CR のシナリオを仮定する．さらに，$D_S(P_n,P_0)\to0$ のとき $P_n\Rightarrow P_0$ が起こるとする（例：log loss, $\operatorname{MMD}^2$）．このとき，任意の $P_0$-連続な可測集合 $C$ に関して，
+
+$$
+|P_{Q_n}[C]-P_0[C]|\xrightarrow[n\to\infty]{\operatorname{P}}0.
+$$
+
+:::
+
+::: {.callout-tip icon="false" title="Theorem 2 [@McLatchie+2026]"}
+
+特に log score $S(P,x)=-\log p(x)$ についてはさらに強く，任意の可測集合列 $\{C_n\}$ について $P_{Q_n}[C_n]=1-\alpha\;\text{a.s.}$ ならば，
+$$
+\operatorname{E}[P_0[C_n]]\xrightarrow[n\to\infty]{\text{a.s.}}1-\alpha.
+$$
+
+:::
+
+### 例：赤方偏移
+
+実際の波長 $\lambda_{\text{rest}}$ と観測波長 $\lambda_{\text{obs}}$ の比について，$Z=\lambda_{\text{obs}}/\lambda_{\text{rest}}-1$ を **赤方偏移** という．これを測光データ
+$$
+x=(m_u-m_g,m_g-m_r,m_r-m_i,m_i-m_z,m_r)
+$$
+の２次関数 $\phi$ で全 77,834 天体を回帰 $Z|x,\beta\sim N(\phi(x)^\top\beta,\widehat{\sigma}^2)$ する．$u,g,r,i,z$ は帯域で $m_u,m_g,m_r,m_i,m_z$ が等級．$\widehat{\sigma}^2$ は OLS の残差を代入しておく．
+
+![（左）裾の重い誤特定が見つかっており，これが被覆確率に大きな影響を及ぼしている（中央）様子がわかる．](Predictive/赤方偏移.svg)
+
+## 計算
+
+* 近似分布に対して MCMC が可能．
+* 粒子数 $m$ を上げると，近似誤差は減るが状態空間が高次元になる．
+
+### 相関粒子系 / SMC への帰着
+
+$\lambda_n$ を乗じて KL divergence を展開すると，目的関数は
+$$
+\mathcal{L}(Q):=\frac{\lambda_n}{n}\sum_{i=1}^nS(P_Q,x_i)-\int\log\pi(\theta)\,Q(d\theta)+\int\log q(\theta)\,Q(d\theta).
+$$
+
+この Wasserstein 勾配 $\nabla\mathcal{L}$ は各点 $Q\in\mathcal{P}_2(\Theta)$ で
+$$
+\nabla\mathcal{L}(Q)[\theta]=\lambda_n\mathcal{W}(Q)[\theta]-\nabla\log\pi(\theta)+\nabla\log q(\theta)
+$$
+というベクトル場になる．ただし $\frac{1}{n}\sum_{i=1}^nS(P_Q,x_i)$ の Wasserstein 勾配を $\mathcal{W}$ で表した．$\nabla\mathcal{L}$ に関する勾配流は
+$$
+d\Theta_t=-\bigg(\lambda_n\mathcal{W}(Q_t)(\Theta_t)-\nabla\log\pi(\Theta_t)\bigg)\,dt+\sqrt{2}\,dB_t
+$$
+が記述する分布の発展 $(Q_t)$ が満たす．この SDE は平均場近似によってシミュレートできる．
+
+{{< include ../../../assets/_preamble.qmd >}}
+
+### MCMC の適用：WGF よりも緩和の速い系をデザインする
+
+SDE の $m$ 粒子による平均場近似は $\Theta^m$ 上に平衡分布
+$$
+Q_{n,m}(d\theta_{1:m})
+\,\propto\,
+\exp\!\left[-m\lambda_n
+S_n\!\left(\frac1m\sum_{j=1}^mP_{\theta_j}\right)\right]
+\prod_{j=1}^m\Pi(d\theta_j).
+$$
+を持つ．これは density が評価できるので MCMC が実行可能で，より精度を上げられる（粒子数 $m$ の有限性による誤差は残るが，離散化誤差は除去できる）．
+
+<br>
+
+::: {.callout-tip title="Lemma 2 [@McLatchie+2026MCMC]" icon="false"}
+
+いくつかの仮定の下で，$Q_{n,m}$ の粒子平均 $\ov{Q}_{n,m}$ と PrO posterior $Q_n$ との乖離は
+$$
+\operatorname{KL}(\ov{Q}_{n,m},Q_n)\le\frac{\lambda_n}{m}.
+$$
+
+:::
+
+### 対数スコアの場合は Gibbs sampling が可能
+
+$\alpha:=m\lambda_n/n$ とまとめると
+$$
+Q_{n,m}(d\theta_{1:m})
+\,\propto\,
+\left(\prod_{i=1}^n\frac{1}{m}\sum_{j=1}^mp_{\theta_j}(x_i)\right)^\alpha
+\prod_{j=1}^m\Pi(d\theta_j).
+$$
+ちょうど等重みを持った $m$-混合モデルの尤度の $\alpha$ 乗に見える．$\alpha\in\mathbb{N}^+$ のとき，補助変数 $c_{ij}$ をデータ $x_i$ を何回クラスタ番号 $j\in\{1,\cdots,m\}$ に帰属させたかのカウンターとすると，
+
+1. 割当数 $C\mid\theta_{1:m},x$ を $c_i\overset{\text{iid}}\sim\operatorname{Mult}_\alpha(\rho_{i,1:m})$ から更新する：$\rho_{i,j}:=\frac{p_{\theta_j}(x_i)}{\sum_{\ell=1}^mp_{\theta_\ell}(x_i)}$
+2. 粒子 $\theta_{1:m}\mid C,x$ をそれぞれ独立に更新する
+
+という blocked Gibbs update によりサンプリングできる [@McLatchie+2026MCMC Proposition 1]．
+2 には Metropolis 法を使うので Metropolis-within-Gibbs になる．
+
+### 性能は？：原論文に関する注意
+
+![@McLatchie+2026MCMC から．粒子数 $m=2$ の設定で，WGF で時間平均も取っているのに注意．](Predictive/figure1.png){fig-align="center"}
+
+とあるが，手法同士にかけている CPU 時間が違く，これを揃えると違いは消える：
+
+![WGF の離散化 stepsize を，論文内のものからもっと細かくしていった様子．再右端でも必要な CPU 時間は blocked Gibbs と同等．](Predictive/wgf_comparison.svg){fig-align="center"}
+
+### 粒子数 1000 + CPU 時間３秒で実験してみる
+
+![CPU 時間３秒時点での 1000 粒子の位置の経験分布](Predictive/figure1_m1000_terminal.svg){fig-align="center"}
+
+| 手法 | 全更新数 | 2つの山の近傍に入った割合 | 全域のKS距離 |
+|:---|---:|---:|---:|
+| WGF | 1,862 | 44.5% | 0.297 |
+| MALA | 1,987 | 42.7% | 0.308 |
+| Blocked Gibbs | 641 | 98.9% | 0.075 |
+
+::: aside
+ただし２峰の間の混合には問題がある．保存した 321 時点すべてで正の粒子は 529 個．正峰の割合は 52.9% で基準の 59.9% とはまだ差がある．
+:::
+
+### 実験：補助変数 $C$ が非常に良い
+
+![多峰性にはまだ苦しむ．描画区間に入った質量は，C なし HMC が 30.7%，C あり HMC が 52.8%，C あり FECMC が 49.5%．黒線は 59.1%．](Predictive/HMC-HMC-FECMC.svg){fig-align="center"}
+
+| 手法 | 2つの山の近傍に入った割合 | 全域のKS距離 |
+|:---|---:|---:|
+| HMC（$C$ なし） | 70.0% | 0.181 |
+| HMC（$C$ あり） | 98.9% | 0.076 |
+| FECMC（$C$ あり） | 98.9% | 0.114 |
+
+### 変分近似 [@Lai+2026]
+
+:::: {.r-stack}
+::: {.fragment .fade-out fragment-index=0 style="margin: 0;"}
+$$
+\mathcal{L}(Q_\phi)=\sum_{i=1}^nS(P_{Q_\phi},x_i)+\frac{n}{\lambda_n}\operatorname{KL}(Q_\phi,\Pi)
+$$
+を変分族 $\{Q_\phi\}\subset\mathcal{P}(\Theta)$ の中で最小化する．
+
+（例）このあとの米国大統領選挙の投票率のモデリング（第 [-@sec-ex2] 節）では
+$$
+Q_\phi=N_d(\mu_\phi,L_\phi L^\top_\phi)
+$$
+という（full-rank に限った）Gauss 分布族を用いる．$L_\phi$ は対角成分が正の下三角行列とする．
+
+（例）[@Lai+2026 Section 4.3] では１次元の $\Theta=\R$ に neural spline flow も用いる．
+:::
+
+::: {.fragment fragment-index=0 style="margin: 0;"}
+$S(P,x)=-\log p(x)$ のとき，
+$$
+\begin{align*}
+  \phi_{t+1}&\gets\phi_t-\eta_t\nabla_\phi\mathcal{L}(Q_{\phi_t})\\
+  &\approx\phi_t-\eta_t\left(\frac{n}{B}\sum_{i\in I_t}\wt{g}_{i,M}+\frac{n}{\lambda_n}\nabla\operatorname{KL}(Q_{\phi_t},\Pi)\right)
+\end{align*}
+$$
+という最適化を，各観測 $x_i$ でのスコア
+$$
+-\nabla_\phi\log p_{Q_\phi}(x_i)=-\nabla_\phi\log\paren{\int_\Theta p(y_i|\theta)q_\phi(\theta)\,d\theta}\approx\wt{g}_{i,M}
+$$
+を $M$ 粒子の Monte Carlo 推定をし，これを $I_t\subset[n]$ というサイズ $B$ のミニバッチで平均しつつ行う．
+
+Biased SGD [@Hu+2020] になる．KL 項を除いた場合のアルゴリズムは実はすでにある [@Vandegar+2021]．
+:::
+::::
+
+## 例１：ボストン住宅価格
+
+低次元大標本統計の可視化にすごく強い．
+
+### データとモデル
+
+:::: {.columns}
+::: {.column width="40%"}
+![](Predictive/figure10-network-blue.svg){width="100%"}
+:::
+
+::: {.column width="60%"}
+$n=506$ 地区の住宅価格の中央値 $y_i$ が集計されたデータ [@Harrison-Rubinfeld1978] ．
+
+CAR (Conditional Autoregression) モデル [@Besag1974] を想定する：
+
+$$
+Y_i|\theta\sim N(\theta m_i,\sigma^2)
+$$
+$$
+m_i=\frac{1}{|\mathcal{N}(i)|}\sum_{j\in\mathcal{N}(i)}y_i.
+$$
+
+$\sigma^2$ には OLS 残差を代入する．
+:::
+::::
+
+### Scoring Rule の違い
+
+![](Predictive/figure10-posteriors-nll.svg){fig-align="center"}
+
+50,000 前後に当たる $\theta\approx1.3$ の小さい峰は censoring による [@Gilley-Pace1996]．
+
+## 例２：米国大統領選の投票率 {#sec-ex2}
+
+モデル検証のモデルケース．@Gelman2014 の高速再検証．
+
+### データとモデル
+
+2000 年 11 月に $N=68,643$ 人に投票したかを訊いたデータ [@Ghitza-Gelman2013]．共変量は州 $i\in[51]$，民族 $j\in[4]$，所得 $x\in[5]$．
+
+$c=(i,j,x)$ を共変量とした二項回帰モデルを４つ考える：
+$$
+Y_c|\theta\sim\operatorname{Bin}(N_c,p_c),\qquad\eta_c=\operatorname{logit}(p_c)
+$$
+
+1. 州ごとの切片項のみ $\eta_c=a_i$
+2. 州＋民族ごとの切片項 $\eta_c=a_i+b_j$
+3. ＋共通の所得効果 $a_i+b_j+dx$
+4. 州ごとに変動する所得効果 $a_i+b_j+d_ix$
+
+最後はパラメータの全体 $\theta$ が 106 次元に至る．
+
+### PrO で誤特定の有無を見分けることができる
+
+モデル４から生成したシミュレーションデータでの illustration
+
+![](Predictive/Figure_4.svg)
+
+### 実データでの結果
+
+Alaska, Kentucky, Michigan, Wisconsin に注目すると，モデル３では州によって分散が違う（所得群1の標準偏差は順に 0.36, 0.34, 0.10, 0.07）が，モデル４を入れると一気に不確実性が減る．共通の傾き 0.291 が，AK では 0.062，KY では 0.609 になる．オッズ比で言うと，所得群が1段階高い層で AK で約 1.06 倍，KY で約 1.84 倍．
+
+![](Predictive/Figure_5.svg)
+
+### PVI という手法
+
+@Lai+2026 はこの解析で KL 項を目的関数に入れていない．パラメータ $\theta$ での二項確率を $L_c(\theta)$ とすると，
+
+| 手法 | 最大化する量 |
+|:---|:---|
+| 通常のVI | $\displaystyle \sum_c \operatorname{E}_q\!\left[\log L_c(\theta)\right] - \mathrm{KL}(q,\pi)$ |
+| 対数スコアのPVI | $\displaystyle \sum_c \log \operatorname{E}_q\!\left[L_c(\theta)\right]$ |
+
+: VIとPVIの目的関数 {#tbl-vi-pvi}
+
+それぞれ実行時間は 6000 反復で約 15 秒と 21 秒．論文は 20 万反復．
+
+## References {.unlisted .unnumbered visibility="uncounted"}
+
+* [@McLatchie+2026] 統計的な意義とサンプリング法までまとめた中心的な論文
+* [@McLatchie+2026MCMC] MCMC を用いたより効率的なサンプリングを提案し，より複雑な例を含む．
+* [@Lai+2026] 同じ目的関数に変分法を用い，さらに大規模な例に適用する．^[prior の代わりに posterior に対する正則化を行うことも提案している．]
+* [@Shen+2025] 一番最初の論文．scoring rule を squared MMD に限った場合．
+* [@West2026] 2026年6月の BAYESM で @McLatchie+2026 の発表の討論者を務めたことをきっかけに書かれた．
+
+## References {.unlisted .unnumbered visibility="uncounted"}
+
+::: {#refs}
+:::
+
+## 論文リスト {.unlisted .unnumbered visibility="uncounted" .small-slide}
+
+1. [McLatchie, Cherief-Abdellatif, Frazier & Knoblauch (2026) Predictively Oriented Posterior (preprint)](https://arxiv.org/abs/2510.01915)
+
+    誤特定があるとき大標本極限でも posterior distribution が一点に収束してほしくない．Predictively Oriented Posterior は予測性能から事後分布を再定義し，最適なモデル平均と誤指定を反映した不確実性を両立させる．応用は主にベイズ逆問題 [@Shen+2025] なのがつまらないと思ってるが，自分が唯一好きな @Lai+2026 の探索的な使い方を取り上げる．Transformer の in-context learning との関連も取り上げる [@Fu+2026]．
+
+2. [Plummer (2015) Cuts in Bayesian Graphical Models (Statistics & Computing)](https://link.springer.com/article/10.1007/s11222-014-9503-z)
+
+    信用できない変数からの影響を 'cut' するというモデリング手法が主題．prediction-powered inference やパネルデータからの因果推論への応用が好きなので取り上げる．doubly intractability という計算上の困難を引き起こすのが見どころ（ @Liu-Goudie2021 が有望な解決か？）他の面白い応用が @Bettaglia+2025 で，疫学モデルに加えて，中世英語の方言分布と文献成立地の同時推定を扱う．
+
+3. [Samartsidis, Seaman, Harrison, Alexopoulos, Hughes, Rawlinson, Anderson, Charlett, Oliver & De Angelis (2024) A Bayesian Multivariate Factor Analysis Model for Causal Inference using Time-Series Observational Data on Mixed Outcomes (Biostatistics)](https://academic.oup.com/biostatistics/article/25/3/867/7459857)
+
+    柔軟な動的因子モデルを観察データにフィッティングし，処置前のデータの外挿と処置後のデータとの差で因果効果の識別を狙う．
+    データは COVID-19 濃厚接触者追跡で，どの政策が補足率を上げたかの政策評価をする．
+    一番の見どころは「複数のアウトカムを同時にモデリングするベイズでやったことで因果効果を検出しやすくなった」という点，まさにベイズ階層モデルの悲願と思う．
+    計算上も面白く，複雑な事後分布を simplified manifold MALA というアルゴリズムで解く．手法の深掘りとして @Vu+2026 を扱う．
+
+<!--
+
+4. [Franzolini, Beskos, De Iorio, Koziell & Grzeszkiewicz (2024) Change Point Detection in Dynamic Gaussian Graphical Models: The Impact of Covid-19 Pandemic on the U.S. Stock Market (Annals of Applied Statistics)](https://projecteuclid.org/journals/annals-of-applied-statistics/volume-18/issue-1/Change-point-detection-in-dynamic-Gaussian-graphical-models--The/10.1214/23-AOAS1801.short)
+
+    COVID-19 のような株価の変動だけでなく業種間の依存構造そのものを一変させる市場ショックを，動的なグラフィカルモデルでベイズ推定し変化点検知を行う．
+    「パンデミックによって流通・小売業が産業横断的な位置を占めるようになった」というような描像が見えてくるのが面白い．
+    計算上の困難（特に Wishart 分布の正規化定数の近似）を極めて緻密な MCMC で解く（手法の基礎として @vandenBoom+2022 も扱う）．
+
+5. [Goudie, Presanis, Lunn, De Angelis & Wernisch (2019) Joining and Splitting Models with Markov Melding (Bayesian Analysis)](https://projecteuclid.org/journals/bayesian-analysis/volume-14/issue-1/Joining-and-Splitting-Models-with-Markov-Melding/10.1214/18-BA1104.full)
+
+6. [Finke, King, Beskos & Dellaportas (2019) Efficient Sequential Monte Carlo Algorithms for Integrated Population Models (Journal of Agricultural, Biological and Environmental Statistics)](https://link.springer.com/article/10.1007/s13253-018-00349-9)
+-->

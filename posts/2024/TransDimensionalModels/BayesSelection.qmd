@@ -1,0 +1,426 @@
+---
+title: "ベイズ変数選択"
+subtitle: "BMI データの重線型回帰を題材として"
+author: "司馬博文"
+date: 12/10/2024
+date-modified: 1/4/2025
+categories: [Bayesian Statistics, Statistics, R]
+bibliography: 
+    - ../../../assets/2023.bib
+    - ../../../assets/2024.bib
+    - ../../../assets/2025.bib
+csl: ../../../assets/apalike.csl
+abstract: |
+    点推定における変数選択法は，正則化項の追加によることが多い．
+    これはベイズ推論では $0$ 近傍に大きな確率を持った事前分布を仮定していることに等しい．
+    ベイズの観点から適切な縮小事前分布を用意することで，大きな効果を持つ回帰係数は変えずに，
+    効果の小さい変数を排除することができる．
+    一般に LASSO よりも絞って選択してくれることが多い．
+
+    またベイズ変数選択では，$0$ にアトムを持つ事前分布を用いることで，当該の変数がモデルに含まれる事後確率 (PIP: Posterior Inclusion Probability) を算出することができる．
+    この方法ではモデルの空間を効率的に探索するサンプラーの開発が重要であるが，
+    近年では効率的なサンプラーが複数提案されている．
+keywords: [horseshoe prior, spike-and-slab prior, Stochastic Search Variable Selection, Add-Delete-Swap, Locally informed MCMC Sticky PDMP]
+# image: Files/House.png
+code-fold: false
+execute:
+    cache: true
+listing: 
+    -   id: lst-survey
+        type: grid
+        sort: false
+        contents:
+            - "BayesTrans.qmd"
+            - "BayesSticky.qmd"
+            - "BayesTraverse.qmd"
+        date-format: iso
+        fields: [title,image,date,subtitle]
+    -   id: lst-embedding
+        type: grid
+        grid-columns: 1
+        sort: false
+        contents:
+            - "../Survey/BayesRegression.qmd"
+        date-format: iso
+        fields: [title,image,date,subtitle]
+    -   id: lst-embedding1
+        type: grid
+        grid-columns: 1
+        sort: false
+        contents:
+            - "Bafumi.qmd"
+        date-format: iso
+        fields: [title,image,date,subtitle]
+    -   id: lst-embedding2
+        type: grid
+        grid-columns: 1
+        sort: false
+        contents:
+            - "BayesSticky.qmd"
+        date-format: iso
+        fields: [title,image,date,subtitle]
+---
+
+{{< include ../../../assets/_preamble.qmd >}}
+
+## はじめに
+
+### （復習）ベイズデータ解析の第一歩
+
+データの非線型変換も取り入れたベイズ線型重回帰分析は，多くの場合，データを理解するための最初の解析手法として選択される．
+
+その方法を `brms` パッケージを用いて実践したのが次の記事である：
+
+::: {#lst-embedding}
+:::
+
+前稿では BMI を LAB と LDL から予測する問題を，線型回帰モデルから始めた．
+
+交差項を追加することで，LDL が違う群に対して LAB がどう変わるかの層別の違いを見ることができる．
+
+事後予測分布によるモデルのチェックは残差プロットと同様に，極めて手軽かつ有力なモデル検証の方法である．
+
+これにより関数関係の非線型性が疑われたため，被説明変数 BMI に対して対数変換を施して線型回帰をすると，予測性能の改善が見られた．
+
+事後予測分布のプロットだけでなく，その「よさ」の定量的な指標として交差検証による事後予測スコア elpd [@Vehtari+2017] があることを学んだ．
+
+### ベイズから見た変数選択
+
+こうして予測力を基にモデル選択をする方法は得たわけであるが，純粋にベイズ的な観点から変数選択を行う方法が大きく分けて２つある．
+
+#### 縮小事前分布による方法
+
+１つ目が「モデルに含まれる変数は少ないはずである」という信念を表現した事前分布を用いる方法である（第 [-@sec-Bayesian-regularization] 節）．
+
+これは馬蹄事前分布 [@Carvalho+2009], [@Carvalho+2010]，Laplace 事前分布 / Bayesian Lasso [@Park-Casella2008] などの global-local shrinkage prior を用いる方法である．
+
+この方法は点推定や頻度論的な方法ではほとんど唯一の変数選択の方法であり，正則化または**スパース性** のキーワードの下で盛んに研究されている [@Hastie+2015]．
+
+#### ベイズ変数選択 {#sec-spike-and-slab}
+
+２つ目が spike-and-slab 事前分布 [@Mitchell-Beauchamp1988] という $0$ にマスを持つ事前分布を用いる方法である：
+$$
+p(dx)=\prod_{i=1}^d\Paren{\om_i\phi_i(x_i)\,dx_i+(1-\om_i)\delta_0(dx_i)}
+$$ {#eq-spike-and-slab}
+
+この方法では当該変数の **事後包含確率** (PIP: Posterior Inclusion Probability) を導出することができる．実際 ([-@eq-spike-and-slab]) は混合分布の形をしており，spike $\delta_0$ と slab $\phi_i$ のどちらからサンプリングされるかを表す潜在変数 $\gamma_i\in\{0,1\}$ を導入すれば，$\P[\gamma=0|\cD]$ という事後確率こそが変数 $x_i$ がモデルに入る事後確率である．
+
+PIP を用いることで「当該変数がモデルに含まれるか？」という問題に直接ベイズ的に答えることができる．これを **ベイズ変数選択** という [-@sec-Bayesian-variable-selection]．
+
+一方で前述の global-local shrinkage prior でも，post-processing を通じて同様に PIP を近似的に算出することができる [@Hahn-Carvalho2015]．
+
+### ベイズモデル平均を見据えて
+
+このようにベイズ変数選択 [-@sec-spike-and-slab] では，変数選択も統計的推論の問題として解く．
+
+この方法は最適なレートで縮小する効果を持ち [@Castillo+2015]，また予測力にも優れる [@Porwal-Raftery2022]．
+
+最終的には，適切に構造と事前分布が設定されたベイズモデルを用いて，ベイズ推論により変数の関連度を自動で判断して結果を出すことが理想である．その意味では全ての変数を（適切に）入れたモデルを用いることが好ましい．^[例えば [@Barr+2013] では検証的仮説検定の設定で，どこまでランダム効果をモデルに入れるかを議論しており，「全部入れるべき」という結論を一定の前提の下で導いている．]
+
+ベイズ変数選択はこの最終目標に向かうまでの探索的な中途解析と見ることもできる．
+
+実際，ベイズ変数選択により得た事後包含確率 PIP は，ベイズモデル平均 (BMA: Bayesian Model Averaging) [@Hoeting+1999] に用いることができる．
+
+変数選択・モデル選択を実行し，選ばれた単一のモデルで推論・予測を実行するよりも，尤度が必ずしも最も高いわけではないモデルも捨てずに推論に用いることで精度を上げることができる．
+
+これがベイズモデル平均の考え方であり，ベイズの美点をフルに発揮する枠組みであると言える．実際，[@Porwal-Raftery2022] では線型回帰モデルの変数選択において，３つの適応的 BMA 手法が全てのタスクでベストな予測性能を示したことを報告している．
+
+## 縮小事前分布による方法 {#sec-Bayesian-regularization}
+
+```{r}
+#| echo: false
+#| output: false
+path <- "~/Desktop/Mentalism/3-BayesianDataAnalysis/Files/data2.xlsx"
+library(readxl)
+df <- read_excel(path)
+# library(dplyr)
+# df <- df %>%
+#   rename(LAB = LAB_color_100)
+```
+
+### 多くの説明変数が存在する場合の事前分布
+
+`stan_glm` では回帰係数には適切な分散を持った独立な正規分布（$g$-prior）をデフォルトの事前分布としている．
+
+`brms` では一様事前分布である．
+
+仮に説明変数が極めて多い場合，このデフォルト事前分布を採用し続けることは適切ではない．
+
+実際，独立な正規・一様分布に従う説明変数が大量にある場合，これは「ベイズ（事後平均）推定量の分散が大きい」という事前分布を採用していることに含意してしまう．
+
+仮に $\sigma$ にも同様の分散の大きい事前分布をおいているのならば辻褄は合うが，そうでないならばベイズ決定係数 $R^2$ にほとんど $1$ 近くの事前分布をおいていることに等価である．
+
+すなわち過学習されたモデルに強い事前分布をおいていることになる [@Gelman-Hill-Vehtari2020 p.208]．これは我々の信念と食い違うだろう．そもそも弱情報であるべきデフォルト事前分布としては相応しくない．
+
+### 縮小事前分布
+
+まずは各変数の正規事前分布の分散を十分小さくして，誤差 $\ep$ の分散 $\sigma^2$ のスケールと同一にすることが考えられる．
+
+この際 $R^2$ にはほとんど無情報な事前分布が仮定されるのと同一である．
+
+さらに，仮に「多くの説明変数のうち，一部しか重要なものはなく，他の大部分はほとんど無関係である」と思っている，あるいは思いたいとする．変数選択を行いたい場合がこれにあたる．
+
+この信念を正確に表現する事前分布の一つに馬蹄事前分布 (horseshoe prior) [@Carvalho+2009], [@Carvalho+2010] とその正則化バージョン [@Piironen-Vehtari2017] がある．
+
+これらの分布は global-local shrinkage prior と呼ばれ，$R^2$ 上の事前分布に，$0$ 上にスパイクを生じさせる．モデルに支持されない説明変数の係数を $0$ に向かって縮小する効果があり，結果としてシンプルなモデルを選好することになる．
+
+Stan においては `prior=hs` によって指定できる [@Gelman-Hill-Vehtari2020 p.209]．
+
+### Local Scale Mixture
+
+多くの正則化事前分布は次のような正規分布の local scale mixture [@West1987] の形をしている：^[[@Hahn-Carvalho2015 p.436] は local scale mixture と呼んでいる．他にこの観点は [@Griffin-Brown2017], [@Polson-Scott2012] でも議論されている．]
+$$
+\pi(\beta_j|\lambda)=\int_\R\phi(\beta_j|0,\lambda^2\lambda^2_j)\pi(\lambda_j^2)\,d\lambda_j.
+$$
+
+$\pi$ が２点のみに台を持つ場合が spike-and-slab ([-@eq-spike-and-slab]) であった [@Polson-Scott2011]．SSVS （第 [-@sec-SSVS] 節）も含む．$\pi$ が絶対連続である場合も次のような例を持つ [@Polson-Scott2012]：
+
+::: {.callout-tip appearance="simple" icon="false"}
+
+* 二重指数分布 (double exponential) / Bayesian Lasso [@Park-Casella2008], [@Hans2009]
+* 馬蹄事前分布 (horseshoe prior) [@Carvalho+2009], [@Carvalho+2010]
+* Bayesian elastic net [@Hans2011]
+
+:::
+
+[@Ishwaran-Rao2005] はこれらの研究より早い段階で，$\pi$ に $0$ の近くと $0$ から大きく離れた二峰を持つ分布を用意している．
+
+### ベイズ縮小の効果
+
+スケールパラメータ $\lambda$ は，LASSO [@Tibshirani1996] では CV などの基準により選択することになるが，$\lambda$ を推定してモデル平均を行うことでより高い推定精度を得ることができる [@Hans2009]．
+
+同様にして事後平均推定量により推定精度は改善されるが，ほとんど確実にこれはスパースではない．従って推定量のスパース性と推定精度はトレードオフの関係にあり，完全にベイジアンに Bayesian LASSO を実行すると本末転倒に陥るという一面もある．
+
+このためベイズ縮小事前分布を用いた場合，自動的にスパース性に基づいたモデル選択ができるというわけではなく，事後モデル確率 (posterior model probability) を最大にするものを見つけるという post-processing が必要になる [Section 1.5 @Hahn-Carvalho2015 p.438], [@Piironen+2020], [@Griffin2024]．
+
+しかし以上のベイズモデル選択の手続きを踏むことによって，事後モデル確率を最大にするものという統計的・決定理論的に根拠を持ったモデル選択を実行することができる．
+
+LASSO はベイズモデル選択の結果よりも予測性能が必ずしも高いわけではないにも拘らず，より多くの変数をモデルに残しがちであることも報告されている [@Porwal-Raftery2022 p.3]．これは馬蹄事前分布などの最新の縮小事前分布は，回帰係数の効果量やモデルの大きさなどに応じて適応的に正則化の強さを加減しているためだとも言える [@Li-Dutta-Roy2023]．
+
+### 馬蹄事前分布
+
+馬蹄事前分布
+$$
+\beta_j|\lambda_j,\tau\sim\rN(0,\lambda_j^2\tau^2),\qquad\lambda_j\sim\operatorname{half-Cauchy}(0,1),
+$$
+は global-local shrinkage prior の１つである．
+
+というのも，hyperparameter $\tau$ で決まる大域的な縮小効果がある一方で，半 Cauchy 分布による混合の構造が局所的なスケールパラメータ $\lambda_j$ を調整し，縮小される変数とされない変数とにコントラストをつけてくれる．
+
+つまり，馬蹄事前分布は「少数の変数のみが大きなスケールを持つ」という信念を，階層的な構造で表現したものと理解できる．
+
+最後の問題はハイパーパラメータ $\tau$ の調整である．
+
+交差検証法や周辺尤度の値，情報量規準により $\tau$ の値を選んで推定を実行することもできる（経験ベイズ）．[@Polson-Scott2011] では
+$$
+\tau|\sigma\sim\operatorname{half-Cauchy}(0,\sigma^2)
+$$
+という hyperprior を推奨している．ただし $\sigma^2$ は誤差の分散と共通とする．一方で [@Piironen-Vehtari2017Choice] は事前の信念から非零の係数を持つべき変数の数 $p_0$ に対して
+$$
+\tau|\sigma\sim\operatorname{half-Cauchy}(0,\tau^2_0),\qquad\tau_0:=\frac{p_0}{p-p_0}\frac{\sigma^2}{\sqrt{n}},
+$$
+により hyperprior を置くことを推奨している．
+
+### 正則化
+
+馬蹄事前分布はモデルに支持される変数の係数はほとんど縮小させないように設計されている．これは美点である一方で，正則化の効果を弱めてしまい，縮小事前分布であるはずが推定の安定化が望めない場合がある．
+
+例えばロジスティック回帰に馬蹄事前分布をおくと，[分離](../Survey/BDA2.qmd#sec-separation) などが起こって識別性が弱い場合に Cauchy 分布と同様の裾を持つために事後平均推定量が存在しなくなってしまう [@Ghosh+2018]．
+
+また従来の馬蹄事前分布では，ときに事後分布が漏斗型を持ってしまい，収束が劇的に遅くなるという現象も観測されていた [@Piironen-Vehtari2015]．
+
+これらの問題を解決するために spike-and-slab 事前分布の slab width と同様の正則化ハイパーパラメータ $c>0$ を導入した **正則化馬蹄事前分布** (regularized horseshoe prior) [@Piironen-Vehtari2017] が提案されている：
+$$
+\beta_j|\lambda_j,\tau,c\sim\rN(0,\tau^2\wt{\lambda}_j^2),\qquad\wt{\lambda}_j:=\frac{c^2\lambda_j^2}{c^2+\tau^2\lambda_j^2},\lambda_j\sim\operatorname{half-Cauchy}(0,1).
+$$
+$c\to\infty$ の極限では馬蹄事前分布に一致する．この $c$ には次の hyperprior を推奨している：
+$$
+c^2\sim\operatorname{Inv-Gamma}(\nu/2,\nu s^2/2).
+$$
+これにより最大の係数に対して $t_\nu(0,s^2)$ の事前分布を置くことに等価になる [(2.11) @Piironen-Vehtari2017 p.5025]．
+
+### `rstanarm` での利用
+
+`rstanarm` では [`hs`](https://mc-stan.org/rstanarm/reference/priors.html#hierarchical-shrinkage-family) (hierarchical shrinkage) 事前分布
+```r
+hs(df = 1, global_df = 1, global_scale = 0.01, slab_df = 4, slab_scale = 2.5)
+```
+が利用可能である．これは
+$$
+\tau|\sigma\sim\operatorname{half-t}(\textcolor{purple}{\mathtt{global_df}}),\qquad\lambda_j\sim\operatorname{half-t}(\textcolor{purple}{\mathtt{df}})
+$$
+というものであるから，`df=1`, `global_df=1` （デフォルト値）が正則化馬蹄事前分布に対応する．
+
+`global_scale` が $\tau_0$ に，`slab_scale` が $s$，`slab_df` が $\nu$ に対応する．
+
+## ベイズ変数選択 {#sec-Bayesian-variable-selection}
+
+### はじめに：階層モデリング {#sec-hierarchical-modeling}
+
+**ベイズ変数選択** では，説明変数 $\{x_i\}_{i=1}^p$ のそれぞれがモデルに含まれるかを意味する潜在変数 $\{\gamma_i\}_{i=1}^p\in\{0,1\}^p=:\Gamma$ の事後分布を算出して，特定の変数がモデルに含まれる確率を算出する．
+
+最終的にこの確率分布は，ベイズモデル平均 (BMA: Bayesian Model Averaging) と言って，それぞれのモデルの事後予測を平均するためのプライヤーとして用いることもできる．
+
+この方法では
+$$
+p(\gamma)=\prod_{i=1}^p\om_i^{\gamma_i}(1-\om_i)^{1-\gamma_i},\qquad p(\sigma^2)\propt\sigma^{-2}
+$$
+$$
+p(\beta|\sigma,\gamma)\,d\beta=\rN_p(0,\Sigma(\sigma,\gamma))
+$$
+という階層構造を通じて，回帰モデルに潜在変数 $\gamma$ を導入する．$\Sigma$ は [@Liang+2022] では独立，[@George-McCulloch1997] では $g$-prior とする：
+$$
+\Sigma(\sigma,\gamma):=g\sigma^2(X^\top_\gamma X_\gamma)^{-1}.
+$$
+$g$ は global scale parameter と呼ばれ，これにさらに hyperprior を設定することもある [@Liang+2008], [@Lay-Steel2009]．
+
+このアプローチは [@George-McCulloch1997] らによって創始された．（仮に $p$ が比例的に増えるとしても） $n\to\infty$ の極限で PIP は正しいモデル上の Delta 測度に収束する [@Shang-Clayton2011]．
+
+### 確率的探索法 {#sec-SSVS}
+
+特に [@George-McCulloch1993] では
+$$
+\beta_i|\gamma_i\sim(1-\gamma_i)\rN(0,\sigma_i^2)+\gamma_i\rN(0,c_i^2\sigma_i^2)
+$$ {#eq-SSVS}
+という構造を設定し，データ拡張に基づく Gibbs サンプラーによって推定することを提案した．
+
+この方法は **確率的探索法** (SSVS: Stochastic Search Variable Selection) と呼ばれる．^[変数減少法やステップワイズ法などのヒューリスティックな方法に対しての「確率的探索法」という名称だったのだと思われる．特に [@George-McCulloch1993] ではデータ拡張に基づく Gibbs サンプラーを用いており，その様子が「確率的探索」に見えるのだと思われる．]
+
+しかし ([-@eq-SSVS]) は spike-and-slab ([-@eq-spike-and-slab]) の近似になっているため，$\gamma_i=1$ の事後確率は正確に PIP になっているわけではない．
+
+この近似は Gibbs サンプラーを高速にするという利点はあったかもしれないが，現代では spike-and-slab ([-@eq-spike-and-slab]) に直接適用できる高速なサンプラーが多数開発されている．
+
+### Add-Delete-Swap による探索 {#sec-Add-Delete-Swap}
+
+計量化学 (chemometrics) では $p$ が特に高次元になり得る．[@Brown+1998] は近赤外線分光法で得られたデータから，予測に有用な波長を選択する問題に対処するためにベイズ変数選択の方法を用いることを考えた．
+
+そのためにまず第 [-@sec-hierarchical-modeling] 節の階層モデルを多次元化し，推定には乱歩 MH 法を用いた．
+
+[@Brown+1998] の乱歩 MH 法の提案核は，Add-Delete-Swap の動きをするものであった：
+
+::: {.callout-tip appearance="simple" icon="false"}
+
+次の２つの動きを，それぞれ確率 $\phi,1-\phi$ で行う；
+
+1. Adding or Deleting
+
+    新たな変数 $x_i$ をランダムに選び，まだモデルに入っていない場合は入れ，すでにモデルに含まれている場合は取り除く．
+
+2. Swapping
+
+    モデルに含まれていない変数 $x_i$ と含まれている変数 $x_j$ をそれぞれランダムに選び，入れ替える．
+
+:::
+
+[@Yang+2016] は MH 法の計算複雑性を解析し，$p$ が大きい場合にも計算量が線型にしか増加しない乱歩 MH 法を提案した．
+
+### 超次元 MCMC による PIP 算出
+
+事後包含確率を出すにあたって，Reversible-Jump MCMC [@Green1995] などの超次元手法を用いることも考えられる．
+
+超次元 MCMC とは，一般に複数のモデルから同時にサンプリングするための用いられ，ベイズ変数選択法は分解可能なグラフィカルモデルに対する超次元 MCMC 法の特別な場合と見れる [@Godsill2001 p.232]．
+
+詳しくは別稿で取り上げるが，特に Sticky PDMP [@Bierkens+2023] は有力な PIP 算出法になる．
+
+::: {#lst-survey}
+:::
+
+### 計算の問題
+
+ベイズ変数選択とはモデル空間 $\Gamma=\{0,1\}^p$ 上の事後分布を計算することであるが，これを効率的に行う MCMC を構成することが中心的な問題になる．
+
+ここまで叙述してきた Gibbs サンプラー（例えば確率的探索法 [-@sec-SSVS] など）は，$p=2$ の極めて簡単な設定で簡単に崩壊する．というのも，２つの同等な説明力を持つ確率変数が強い相関を持つ場合，$(\beta,\gamma)$ の同時分布は強い二峰性を持つ．
+
+その結果ただナイーブに Gibbs サンプラーを適用しただけでは片方の峰しか見つけることができず，PIP について偏った結果を出してしまう [Section 5.1 @Zanella-Roberts2019]．
+
+推定したいモデルが階層モデルである限り，多峰性の問題は常に付きものである．
+
+::: {#lst-embedding1}
+:::
+
+$p=2$ の時でさえ深刻になり得る多峰性の問題に加えて，共変量の数 $p$ が大きい現代的な問題に対処する必要もあることを思えば，ベイズ変数選択の問題は，多峰性に強い効率的なベイズ計算法を開発するという普遍的な課題に回収されるのである．
+
+### Tempered Gibbs サンプラー
+
+目標分布の条件付き分布 $f(x_i|x_{-i})$ が多峰性を持つ場合，何らかの軟化 $g(x_i|x_{-i})$ を考えることがあり得る．これに対して
+$$
+p_i(x):=\frac{g(x_i|x_{-i})}{f(x_i|x_{-i})}
+$$
+と定め，まず $(p_1(x),\cdots,p_p(x))$ に従って $i\in[p]$ を選び，続いて $x_i\sim g(x_i|x_{-i})$ をサンプリングする random scan Gibbs サンプラーを考えると，これはやはり $f$ を不変分布にもつ．
+
+この方法では $p_i(x)$ で各説明変数 $x_i$ に傾斜をつけているために，特に PIP の高い $i\in[p]$ から優先的にサンプリングすることができる．この方法は後述 [-@sec-Locally-Informed-MH-Samplers] 節の informed MCMC の先駆けとなった．
+
+<!--
+### SVEN
+
+[@Hans+2007] では確率的探索法 [-@sec-SSVS] を，Add-Delete-Swap [-@sec-Add-Delete-Swap] の動きを取り入れることでさらに洗練させることを考えた．
+
+１つの変数のみを Add-Delete-Swap して得る配置のみ
+
+SVEN (Selection of Variables with Embedded screeNing) [@Li-Dutta-Roy2023]．
+-->
+
+### Locally Informed MH Samplers {#sec-Locally-Informed-MH-Samplers}
+
+Add-Delete-Swap による乱歩 MH 法 [-@sec-Add-Delete-Swap] の設計は，見通しの良い素朴な構成であるが，効率的な動きである保証は全くない．さらには $\phi$ やそれぞれの候補を持ってくる確率など，ユーザーが調整する必要があるハイパーパラメータも多い．
+
+対称かつ局所的なサンプラーの中では，採択率が高いほど効率が良い [@Peskun1973], [@Tierney1998]．そこで離散空間上の乱歩 MH 法の採択率を上げるために，現在位置の周囲の点の情報を収集して次の動きを決めるサンプラーが **Informed MCMC** の名前の下で開発されている [@Liang+2022 p.84]．
+
+多くの locally informed MCMC [@Zanella2020] では，通常の乱歩 MH 核 $Q$ を基底核 (base kernel) として，これを近傍での事後分布の様子を要約した **釣り合い関数** (balancing function) $g$ を用いて修正することで効率的な動きを達成する：
+$$
+q_g(\gamma,\gamma')\propt g\left(\frac{\pi(\gamma')}{\pi(\gamma)}\right)q(\gamma,\gamma').
+$$
+
+この中でも LIT (Locally Informed and Thresholded proposal) [@Zhou+2022] は釣り合い関数として閾値関数 (threshold function)
+$$
+g(t)=p^L\land(p^l\lor t),\qquad-\infty<l<L<\infty.
+$$
+を用い，さらに提案核 $Q$ を単なる一様分布ではなく第 [-@sec-Add-Delete-Swap] 節で考えられた Add-Delete-Swap 核 [@Brown+1998] にとることで，一定の条件の下で **次元 $p$ に依存しない収束速度** を達成することを示した．
+
+### 適応的なサンプラー
+
+LIT は固定した基底核 $Q$ を取り，そこから $g$ で修正することを基本戦略としていた．一方でそもそも基底核 $Q$ を適応的に調整していくメカニズムを導入することができる．
+
+ASI (Adaptively Scaled Individual adaptation) [@Griffin+2021] では，[@Brown+1998] の Add-Delete-Swap 核 [-@sec-Add-Delete-Swap]
+$$
+q_\eta(\gamma,\gamma')=\prod_{j=1}^pq_{\eta,j}(\gamma_j,\gamma_j'),\qquad \eta=(A_1,\cdots,A_p,D_1,\cdots,D_p)\in(0,1)^{2p},
+$$
+$$
+q_{\eta,j}(0,1)=\eta_j=A_j,\qquad q_{\eta,j}(1,0)=\eta_{p+j}=D_j,
+$$
+を元にして，$\eta=(A,D)$ を適応的に更新していくことを考える．その際の目安は，$x_j$ の PIP $\pi_j$ から定まる
+$$
+A_j^\opt:=1\land\frac{\pi_j}{1-\pi_j},\qquad D_j^\opt:=1\land\frac{1-\pi_j}{\pi_j},
+$$
+である．これの推定量 $\eta^{(i)}$ を各段階で構成した上で，総じた採択率を調整する学習率のようなパラメータ $\zeta^{(i)}$ も導入し，[@Robbins-Monro1951] の方法で更新していく．
+
+実は ASI は [@Liang+2023] がいう **確率近傍サンプラー** (random neighbourhood sampler) の例になっている．これは Add-Delete-Swap [@Brown+1998] のように提案される近傍が，補助的な離散確率変数 $k\in[K]$ によって定まるような乱歩 MH 法をいう．
+
+[@Liang+2023] では ASI によって構成される確率的近傍の中から，さらに locally informed に次の動きを選ぶことを提案し， **適応的確率近傍** (ARNI: Adaptive Random Neighbourhood Informed) サンプラーと呼んでいる．これにより ASI で上がりきらなかった採択率を押し上げつつ，計算量を抑えつつも良い近傍を提案するメカニズムを取り入れることができる．
+
+これにより $p$ に依らない収束だけでなく，計算複雑性も $p$ の次元に対してスケールするものが得られると期待される．
+
+### 非可逆なサンプラー
+
+Informed MCMC とは，連続空間上で言えば，MALA などの勾配情報を利用したサンプラーである．このような乱歩 MH 法の修正として得られる効率的なサンプラーを [@Liang+2022] は **近傍サンプラー** (neighbourhood sampler) と呼んでいる．
+
+MALA などの Langevin 拡散を元にした乱歩 MH 法は革新的であったが，現在最も効率的なサンプラーは，局所的な動きを廃した HMC 法と，非可逆な動きを達成する PDMP (Piecewise Deterministic Markov Process) / ECMC (Event-Chain Monte Carlo) である．
+
+離散空間上でもこれらのサンプラーに対応するものは高い効率を示すだろうと思われる．
+
+一般の離散空間上でも局所性の打開には [@Nishimura+2020]，可逆性の打開には [@Koskela2022] などの試みがあるが，殊に変数選択に関しては Sticky PDMP [@Bierkens+2023] という画期的な手法が開発されている．
+
+これに関しては次稿で詳しく取り上げる：
+
+::: {#lst-embedding2}
+:::
+
+## 文献紹介 {.appendix}
+
+変数選択のための事前分布とその $R^2$ 上に定める事前分布については [12.7 節 @Gelman-Hill-Vehtari2020] で丁寧に議論されている．
+
+この第一のアプローチ・縮小事前分布については [@Bhadra+2019] のレビューがある．他には [@Griffin-Brown2021], [@Griffin-Brown2017], [@Hahn-Carvalho2015] が詳しい．
+
+[@George-McCulloch1993] による変数選択法が [Chapter 9 @Hoff2009] で取り上げられている．
+
+ベイズ変数選択手法の概観は [@Liang+2023] や [@Griffin2024] のイントロに圧倒されるほどまとまっている．[@Griffin2024] ではモデルの空間上に得られた事後分布の情報を効果的に表示するための「信用区間」の構成法を提案している．

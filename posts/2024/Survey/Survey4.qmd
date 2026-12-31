@@ -1,0 +1,180 @@
+---
+title: "ベイズデータ解析４"
+subtitle: "アンケートデータとデータ統合"
+author: "司馬博文"
+date: 9/24/2024
+date-modified: 9/27/2024
+categories: [Bayesian Statistics, Statistics]
+bibliography: 
+    - ../../../assets/2023.bib
+    - ../../../assets/2024.bib
+    - ../../../assets/2025.bib
+csl: ../../../assets/apalike.csl
+abstract-title: 概要
+abstract: |
+    応募法 (voluntary sampling) や多くのウェブアンケートは，確率標本抽出に該当しない．このような場合でも母集団に関する補助情報がある限り，バイアスを軽減し推定精度を高めることができる．
+image: Files/DataIntegration.png
+listing: 
+    -   id: lst-survey
+        type: grid
+        sort: false
+        contents:
+            - "Survey1.qmd"
+            - "Survey2.qmd"
+            - "Survey3.qmd"
+        date-format: iso
+        fields: [title,image,date,subtitle]
+---
+
+{{< include ../../../assets/_preamble.qmd >}}
+
+## 関連記事 {.unnumbered .unlisted}
+
+::: {#lst-survey}
+:::
+
+## 非確率標本とは何か？
+
+> Generally speaking, these designs have not been explored in detail by survey researchers even though they are frequently used in other applied research ﬁelds. [@Baker+2013 p.91]
+
+母集団 $[N]$ から部分集合 $S\subset[N]$ が標本として抽出されたとする．
+
+この抽出計画 (sampling design / mechanism) が未知である場合，これを **非確率標本** (nonprobability sample) という．
+
+### 非確率標本
+
+[**確率抽出**](https://www.e-stat.go.jp/classifications/terms/90/00/4937) (probability sampling) とは $[N]$ の部分集合の全体 $P([N])$ 上の既知の確率分布に従っているとみなせる標本で，さらに何人も標本に選ばれる確率が零でないもの
+$$
+\pi_i:=\P[i\in S]>0
+$$
+をいう．詳しくは，[前稿](Survey3.qmd#sec-probability-sample) も参照．
+
+すなわち非確率標本とは，$S\in\L(\Om;P([N]))$ の従う分布が未知であったり，抽出計画上絶対に標本に入り得ない単位が存在する場合をいう．
+
+### 例
+
+母集団 $[N]$ を国民全体だとした場合，確率抽出は国勢調査規模の営為によってのみしか達成し得ない．
+
+多くの科学分野で実施されるような，特定の学校の学生や特定の地域の構成員を対象としたサンプル　[**便宜的標本**](https://en.wikipedia.org/wiki/Convenience_sampling) (convenience sample) は全て非確率標本に分類されることになる．
+
+また多くのウェブアンケート代行業者は，事前にアンケートに協力することを約束したユーザーのプールからランダムに抽出して実行する．このような，自主的な応募によって得られたパネルを opt-in panel / panel of volunteers といい，ここからのサンプルもまた便宜的（二段階抽出）標本である．
+
+以上の理由から，多くの「ビッグデータ」と呼ばれるデータは非確率標本である [@Meng2018], [@Kim-Tam2021]．
+
+そのほかの非確率的標本の例については，[Section 3 @AAOR2013] を参照．
+
+### 自己選択バイアスの問題
+
+このような非確率標本では，特定のクラスの単位を包摂できていない問題 (frame undercoverage) や，自ら進んで応募して標本に入ることで生じる交絡とバイアス (self-selection bias) が問題になる．^[すごく大雑把には，収入が高い人ほど収入に関するアンケートに参加しやすい，ウェブに関心のある人ほどウェブアンケートを受けやすい，など．]
+
+端的に言えば，**ランダムな欠測** (MAR: Missing At Random) [@Rubin1976] の仮定が成り立たず，多くの欠測データ手法はそのままでは適用できないことが問題になる．
+
+### データ統合
+
+非確率標本単体では出来ることが限られているかもしれないが，補助情報と組み合わせてモデルを立てることで統計的推論を試みることができる．
+
+| Data | Design | Representative? | X | Y |
+|:----:|:----:|:---:|:---:|:---:|
+| A | Probability | Yes | X | [missing]{.color-unite} |
+| B | Nonprobability | No | X | Y |
+
+: 典型的なデータの例 {.hover .bordered .responsive-sm tbl-colwidths="[10,40,30,10,10]"}
+
+確率標本 A をビッグデータ B と紐づけられるという状況はかなら理想的であるが，仮にこのような dual frame estimation [@Hartley1962], [@Skinner-Rao1996] の一部として非確率標本を扱えるときは，B を A の補助情報とみることで従来の校正荷重による推定の理論が利用可能になる．[校正推定量については前稿も参照](Survey3.qmd)．
+
+例えば A を実験データ，B を観察データとしたデータ統合の試みは計量経済学においても進んでいる [@Athey+2019], [@Athey+2020], [@Park-Sasaki2024]．B をオルタナティブデータと呼ぶ向きもある．
+
+実はこれから見るように，非確率標本の過小包摂性 (under coverage) は，単純ランダム抽出ではない抽出計画による確率標本のバイアス補正の議論に帰着し，自己選択バイアス (self-selection bias) の補正は欠測データの議論に帰着する [@Kim-Tam2021]．
+
+### データ統合の方法
+
+大きく分けて次の３通りが考えられる [@Salvatore2024]：
+
+::: {.callout-tip appearance="simple" icon="false"}
+
+1. [荷重校正による方法]{.underline} [@Elliot2009], [@Robbins+2020]
+
+  非確率標本はあくまで確率標本の補助情報とし，荷重校正を実施する．
+
+2. [擬似ランダム化による方法]{.underline} [@Elliott-Valliant2017]
+
+  自然によるランダム化が行われたとし，これを推定するステップを追加することで確率標本の議論に帰着させる．
+
+3. [大量代入 (mass imputation) による方法]{.underline} [@Kim+2021]
+
+:::
+
+### バイアス低減
+
+各単位 $i\in[N]$ が標本に包含される確率
+$$
+\pi_i:=\P[i\in S],\qquad i\in [N],
+$$
+が未知である場合でも，母集団 $[N]$ 上で
+$$
+\pi_i^{-1}\propt x_i^\top\lambda,\qquad i\in[N],
+$$
+を満たす補助変数 $x_i\;(i\in[N])$ が利用可能ならば，推定のバイアスを低減することが可能である．
+
+### 傾向スコア
+
+したがって $\pi_i$ を推定することが問題になる．
+
+$\delta_i:=1_S(i)$ が $\delta_i=1$ を満たすときのみ $y_i$ が観測されるとすると，
+
+$$
+\pi(x):=\P[\delta=1|X=x]
+$$
+を **包含確率** または **傾向スコア** (propensity score) [@Rosenbaum-Rubin1983] という．^[包含確率の用語は標本調査論による．傾向スコアは欠測データ解析による．]
+
+「未知のランダム化メカニズム $\pi$」を想定し，これを推定することで確率標本の議論に帰着させるというアプローチは quasi-randomization approach とも呼ばれる [@Elliott-Valliant2017], [@Beresovsky+2024]．
+
+## 校正推定量
+
+### 確率標本に対する校正推定量
+
+GREG モデルと呼ばれる超母集団模型
+$$
+y_i=x_i^\top\beta+e_i,\qquad e_i\iidsim(0,c_i(x_i)\sigma^2),
+$$ {#eq-super-population-model}
+を仮定する．校正条件
+$$
+\sum_{i\in S}\om_ix_i=\sum_{i=1}^Nx_i
+$$ {#eq-calibration-condition}
+を満たす荷重 $(\om_i)$ を用いた線型推定量
+$$
+\wh{Y}_{\mathrm{cal}}:=\sum_{i\in S}\om_iy_i
+$$
+を **校正推定量** (calibration estimator) といい，抽出計画が **無視可能** (ignorable) である限り $Y$ の不偏推定量になる．
+
+ここまでは [前稿](Survey3.qmd) で見た通りである．
+
+### 非確率標本に対する校正推定量
+
+こうなると $\sum_{i=1}^Nx_i$ が判明・推定すれば良いので，校正推定量に関しては [欠測データに対する対処](Survey3.qmd#sec-calibration-estimator-for-missing-data) と同様に，傾向スコアの推定を通じて非確率標本に対応することができる．
+
+これには超母集団模型 ([-@eq-super-population-model]) に加えて，傾向スコア
+$$
+\P[\delta=1|X=x]=:\pi(x)
+$$
+に対してもモデル $(\pi_\phi)$ をおく必要がある．
+
+このとき，$G\in C^2(\R)$ を強凸関数，$g:=G'$ として
+$$
+Q(\om):=\sum_{i\in S}G(\om_i)c_i(x_i)
+$$
+を，校正条件 ([-@eq-calibration-condition]) と完全情報の下で最尤推定された $\wh{\phi}$ を用いて推定した傾向スコア $\wh{\pi}_i:=\pi(\wh{\phi}(x_i))$ に関して
+$$
+\sum_{i\in S}\om_ig(\wh{\pi}_i^{-1})c_i=\sum_{i=1}^Ng(\wh{\pi}_i^{-1})c_i(x_i)
+$$ {#eq-debiasing-constraint}
+を満たす中で最小化する荷重 $(\om_i)$ を用いた校正推定量は，二重頑健性を持つ．
+
+制約 ([-@eq-debiasing-constraint]) は選択バイアスを抑える役割を持ち，脱偏倚制約 (de-biasing constraint) とも呼ばれる [@Kim2024 p.198]．
+
+## 文献案内 {.appendix}
+
+[@Kim2024] を最も参考にした．他によく読んだものは [@AAOR2013], [@Elliott-Valliant2017]．
+
+セミパラメトリック推定に関する日本語文献は [@逸見昌之2014]．
+
+非確率標本の確率標本と組み合わせた利用については，計量経済学の文献を除いても [@Lohr-Raghunathan2017], [@Meng2018], [@Hand2018], [@Robbins+2020], [@Rao2021], [@Beaumont-Rao2021], [@Angelopoulos2023], [@Golini-Righi2024], [@Salvatore2024] などがあり，大変盛り上がってきている印象がある．

@@ -1,0 +1,350 @@
+---
+title: "Roberts and Tweedie (1996) Exponential Convergence of Langevin Distributions and Their Discrete Approximations"
+subtitle: 論文メモ
+author: "司馬博文"
+date: 4/23/2024
+date-modified: 6/8/2024
+categories: [Review]
+image: Roberts-Tweedie1996.svg
+bibliography: 
+    - ../../../assets/2023.bib
+    - ../../../assets/2024.bib
+csl: ../../../assets/apalike.csl
+abstract-title: 概要
+abstract: |
+    Roberts and Tweedie [Bernoulli 2(1996) 341-363] は MALA (Metropolis-Adjusted Langevin Algorithm) の指数エルゴード性を議論したもの．
+---
+
+{{< include ../../../assets/_preamble.qmd >}}
+
+## 概要 {.unnumbered}
+
+### 研究の立ち位置 {.unnumbered}
+
+MALA は [@Besag1994] で提案され，[@Roberts-Tweedie1996] で指数エルゴード性の必要十分条件が示されている．後の研究 [@Roberts-Rosenthal1998] で最適スケーリングが論じられる．
+
+```{=html}
+<div class="article-card-container">
+  <div class="article-card">
+    <a href="https://162348.github.io/posts/2024/Review/Roberts-Rosenthal1998.html" target="_blank">
+      <img src="https://162348.github.io/posts/2024/Review/Roberts-Rosenthal1998.svg" alt="Article Image" class="article-image">
+      <div class="article-content">
+        <h3 class="article-title">Roberts and Rosenthal (1998) Optimal Scaling of Discrete Approximations to Langevin Diffusions</h3>
+        <p class="article-description">Roberts and Rosenthal [Journal of the Royal Statistical Society. Series B 60(1998) 255-268] は MALA (Metropolis-Adjusted Langevin Algorithm) の最適スケーリングを論じたもの．</p>
+      </div>
+    </a>
+  </div>
+</div>
+```
+
+[@Roberts-Tweedie1996] は [@Roberts-Tweedie1996MH] とセットである．後者はランダムウォーク MH に対象を限定して，指数エルゴード性がどのような含意を持つかを検証している（積率も指数収束するための条件，中心極限定理など）．
+
+### MALA とは {.unnumbered}
+
+MALA は，提案核を対象分布 $\pi$ から Langevin 拡散の形で構成する，problem-specific な Metropolis-Hastings 法であり，ランダムウォーク MH よりも速く収束することが期待される．[@Corenflos-Finke2024] でも state-of-the-art と呼ばれているサンプリング法である．
+
+[@Fearnhead+2018] において，MALA は BPS と比較されている．モデルは AR(1) を用いており，低次元ではほとんど変わらないが，高次元では BPS の方が自己相関時間が５倍良いという結論が得られている．
+
+MALA の他に，[@Neal1994] などの hybrid-Monte Carlo アルゴリズムも MALA と「提案核をよく考えている」という点で関係が深いが，本論文では扱わない．
+
+### MALA のエルゴード性について {.unnumbered}
+
+Langevin 拡散
+$$
+dL_t=dB_t+\frac{1}{2}\nabla\log\pi(L_t)dt
+$$
+は，例えば１次元では，尾部確率が指数減衰するならば，指数エルゴード性を持つ．つまり，$\pi(x)\propt e^{-\gamma\abs{x}^\beta}\;(\beta\ge1)$ など．
+
+このように，確率分布の裾の重さに影響されるという現象が普遍的である．
+
+続いて，Langevin 拡散の離散化が，元の Langevin 拡散に収束するかどうかも別問題である．
+
+最後に，Langevin 拡散の離散化を Metropolis 法によって修正したアルゴリズムである MALA が指数収束する条件を示す．
+
+## 導入
+
+### MCMC 手法の指数エルゴード性について
+
+[@Gelfand-Smith1990] 以来，MH 法の利用が爆発している
+
+> There has recently been a real explosion in the use of the Hastings and Metropolis algorithms
+
+乱歩 MH などは対象分布に依らずに実装できる汎用アルゴリズムであるが，対象分布の情報を取り入れて収束を高速にすることが考えられる．その例が MALA である．
+
+Langevin 動力学は極めて優秀なモデリング手法であるが，シミュレーションのための離散化が入ることで，収束は遅くなるどころかそもそも収束性が失われることさえある．
+
+[@Neal1994] を引用しながら，hybrid Monte Carlo が Langevin アルゴリズムに似ていると触れながら，話が対称性と非対称性の話に変わる．
+
+> However, it is worth remarking that often methods induced by non-reversible methods can be shown to converge more quickly than their reversible counterparts (see, for example, [@Sheu1991]).
+
+しかし [@Sheu1991] は $P_t$ の評価を上下からしているのみで，非対称性どころか収束の議論は全くしていない．議論に飛躍があるか，引用が間違っているかが考えられる．
+
+### Langevin 拡散について
+
+本論文が研究する MH 法は，提案を Langevin 拡散により取り入れたものである．
+
+密度 $\pi$ が可微分であるとき，$\nabla\log\pi$ が考えられる．これに対して，Langevin 拡散 $\{L_t\}\subset\R^k$ とは
+$$
+dL_t=dW_t+\frac{1}{2}\nabla\log\pi(L_t)dt
+$$
+と定義される．
+
+$\pi$ が十分滑らかであるとき，これはエルゴード性を持つ：
+$$
+\norm{P^t_L(x,-)-\pi}_\TV\to0.
+$$
+
+本論文では，この収束が指数レートで起こる場合，そして同様の積率収束も起こる場合に興味がある．
+
+### 指数収束する例
+
+#### １次元クラス $\cE(\beta,\gamma)$
+
+$k=1$ とする．$\pi\in\cE(\beta,\gamma)\subset C^\infty(\R)$ であるとは，可微分であり，加えてある $x_0\in\R$ と $\gamma,\beta>0$ が存在して，
+$$
+\pi(x)\propt e^{-\gamma\abs{x}^\beta},\quad\abs{x}\ge x_0,
+$$
+が成り立つことをいう．このとき，
+$$
+\nabla\log\pi(x)=-\gamma\beta\sgn(x)\abs{x}^{\beta-1},\quad\abs{x}>x_0.
+$$
+
+2.3 節にて，指数収束するための必要十分条件は $\beta\ge1$ であることを見る．この結論は乱歩 MH アルゴリズムと全く同様である [@Mengersen-Robert1996 定理3.5]．
+
+#### 多次元指数分布族 $\cP_m$
+
+[@Roberts-Tweedie1996MH] で乱歩 MH 法について考えたように，多次元の統計モデルとしては指数分布族を考えることとする．特に，次の場合を考える：
+$$
+\pi(x)\propt e^{-p(x)}\quad \abs{x}\ge x_0,
+$$
+ただし $p$ は $m$ 次の多項式で，次の表示を持つ：
+$$
+p=p_m+q_{m-1}.
+$$
+$\pi\in\cP_m\subset C^\infty(\R^k)$ とは，$p_m\xrightarrow{\abs{x}\to\infty}\infty$ を満たすことをいう．特に，$m\ge2$ であることに注意．
+
+### Langevin 拡散 $L_t$ の離散近似
+
+実際の実装で $L_t$ をそのまま用いることは出来ず，これを離散化することが必要である．
+
+#### ULA (unadjusted Langevin algorithm)
+
+> The unadjusted Langevin algorithm (ULA) is a discrete-time Markov chain $U_n$ which is the natural discretization of ordinary Langevin diffusion $L_t$.
+
+[@Parisi1980], [@Grenander-Miller1994] で考えられたものである．
+
+$$
+U_n\sim\rN_k\paren{U_{n-1}+\frac{h}{2}\nabla\log\pi(U_{n-1}),hI_k}
+$$
+によって構成できる． [@Besag1994] が指摘したように，元の $L_t$ と似た（しかしステップサイズ $h$ に依存する変換を受けた）不変分布を持つ．
+
+::: {.callout-caution title="例" collapse="true"}
+$\pi=\rN_1(0,1)$ であり，ステップサイズを $h=2$ とすると，$\nabla\log\pi(x)$=-x$ であるから，
+$$
+U_{n-1}+\frac{h}{2}\nabla\log\pi(U_{n-1})=U_{n-1}-\frac{2}{2}\frac{U_{n-1}}{1}=0
+$$
+より，$U_n\sim\rN_1(0,2)$ となる．
+:::
+
+#### MALA (Metropolis-Adjusted Langevin Algorithm)
+
+[@Besag1994] に従い，修正を加える．$U_n$ を提案として，Metropolis-Hastings 法を実行するのである．
+
+$$
+q(M_{n-1},-):=\rN_k\paren{M_{n-1}+\frac{1}{2}h\nabla\log\pi(M_{n-1}),hI_k}
+$$
+を提案核とし，
+$$
+\al(M_{n-1},U_n):=1\land\frac{\pi(U_n)q(U_n,M_{n-1})}{\pi(M_{n-1})q(M_{n-1},U_n)}
+$$
+を採択確率とする．
+
+この場合，必ずエルゴード性が成り立つ．[@Roberts-Tweedie1996MH] の結論と同様，$\ell_k$-既約かつ周期的だからである．^[Doob の定理から，で良くないか？] 特に，殆ど至る所の $x\in\R^k$ について，
+$$
+\norm{P^n_M(x,-)-\pi}_\TV\to0.
+$$
+また，本論文が提示する指数収束の条件の下では，任意の $x\in\R^k$ で起こる．
+
+ULA が推移的であるとき，MALA も指数エルゴード性を持たないことが判る．だが，これは尾部確率が指数よりも重い場合にしか起こらない．
+
+#### MALTA (Metropolis-Adjusted Langevin Truncated Algorithm)
+
+$$
+T_n\sim\rN_k\Paren{M_{n-1}+R(M_{n-1}),hI_k}
+$$
+$$
+R(x):=\frac{D\nabla\log\pi(x)}{2(D\lor\abs{\nabla\log\pi(x)})}.
+$$
+を提案とし，MH 法を適用する．
+
+MALTA は大変ロバストで，指数収束が起こりやすい．
+
+## Langevin 拡散アルゴリズムの指数収束
+
+### 一般の収束結果
+
+$$
+dL_t=dW_t+\frac{1}{2}\nabla\log\pi(L_t)dt
+$$
+
+::: {.callout-tip icon="false" title="定理2.1（Langevin 拡散のエルゴード性）"}
+$\nabla\log\pi$ は $C^1(\R^k)$-級で，^[$\log\pi$ が $C^1$-級，の間違いでは？] ある $N,a,b>0$ が存在して
+$$
+\nabla\log\pi(x)\cdot x\le a\abs{x}^2+b,\qquad\abs{x}>N,
+$$
+を満たすとする．このとき，Langevin 拡散 $\{L_t\}$ について次が成り立つ：
+
+1. $L$ は爆発的でなく，$\ell_k$-既約で，周期的で，強 Feller であり，任意のコンパクト集合は小集合である．
+2. $L$ は $\pi$-不変であり，任意の $x\in\R^k$ について
+$$
+\norm{P^t_L(x,-)-\pi}_\TV\to0.
+$$
+:::
+
+::: {.callout-note icon="false" title="証明" collapse="true"}
+
+1. $\abs{L_t}$ と OU 過程を比較することで，$\abs{L_t}$ が爆発しないことが判る．
+  
+      続いて，ドリフト係数が局所有界であるため，[@Bhattacharya1978] と同様の議論により強 Feller である．加えて，$\ell_k$-既約であることも判る．^[これは，Langevin 拡散の分布は $\Brace{\om\in C(\R_+;\R^k)\mid\om(0)=x}$ 全体を台に持つから，$\ell_k$ と同値な分布を持つことになることが[@Bhattacharya1978] 定理2.1で触れられている．すると，$\ell_k$-非零集合は必ず到達可能である．]
+
+      > Theorem 2.1. _If, in addition to the hypothesis (A), $a_{ij}(-)$ and $b_i(-)$ are bounded on $\R^k$, then for each $x$ in $\R^k$ there exists a unique probability measure $P_x$ on $(\Om',\cM')$ such that (i) $P_x(X_0=x)=1$, (ii) for every bounded real $f$ on $\R^k$ having bounded continuous first and second order derivatives, the process $f(X_t)-\int^t_0Lf(X_s)ds$ is a martingale under $P_x$. Further, (a) $X$ is strong Markov and strong Feller, and (b) support of $P_x$ is $\Om_x':=\Brace{\om\in\Om\mid\om(0)=x}$. [@Bhattacharya1978]_
+
+      任意の $\ell_k$-正集合 $A\subset\R^k$ に対して，
+      $$
+      \wt{A}:=\Brace{\om\in\Om_x'\mid \om(t)\in A}
+      $$
+      は $P_x$-正集合である．実際，$A$ が $\R^k$ 上の開集合を含むために $\wt{A}$ は $\Om_x'$ 上の開集合を含むので，$P_x$-零であったら $P_x$ の台が $\Om_x'$ 全体であることに矛盾する．これより，$L_t$ は $A$ に到達可能である．よって $L_t$ は $\ell_k$-既約．
+
+      （強）Feller かつ $\ell_k$-既約ならば，任意のコンパクト集合は小集合である [@Tweedie1994 定理5.1]．^[[@Meyn-Tweedie2009 p.124] 第６章がこのテーマを扱っている．定理6.0.1の(iii)は $\psi$-既約な Feller Markov 過程が $(\supp\psi)^\circ\ne\emptyset$ であるとき，$T$-連鎖であること，(ii)は $\psi$-既約な $T$-連鎖は任意のコンパクト集合を petite にすることを述べている．[@Tweedie1994 定理5.1] は連続過程について述べているが結局「[@Meyn-Tweedie2009]と同様に示せる」としか言っていない．最後に，既約かつ非周期的ならば，任意の petite 集合は小さい．]
+
+      非周期性は，任意のスケルトンも $\ell_k$-既約であることから従う．^[$\ell_k$ と $L_t$ の分布が同値であるから，任意の $\ell_k$-正集合には，任意のスケルトンが到達可能であるはずである．このことは周期性を破る．]
+2. [@Ikeda-Watanabe1981 5.4節] により，$\pi$ は $L$ の不変分布であることが，生成作用素
+      $$
+      A_Lf(x)=\paren{\frac{1}{2}\nabla\log\pi(x)}\cdot\nabla f(x)+\frac{1}{2}\Lap f(x)
+      $$
+      $$
+      f\in C^2(\R^k)
+      $$
+      に関して，$(\pi|A_Lf)=0\;(f\in C^2(\R^k))$ を満たすために従う．$C^2(\R^k)$ は，爆発しない拡散過程の生成作用素の核をなす．^[分布を定める (distribution-determining class)という言い方をしている．]
+
+      $\ell_k$-既約な Makrov 過程であって不変確率分布を持つから，再帰的ではある．[@Meyn-Tweedie2009 p.172]定理8.0.1．これは，$\psi$-既約な Markov 連鎖は再帰的であるか推移的であるかの２択だからである[@Tweedie1994 定理2.3]．
+      
+      **また連続な過程であるから，これは Harris 再帰性を意味する．**
+
+      不変確率分布を持つ非周期的な Harris 再帰的な Markov 連鎖であるから，全変動収束が従う [@Meyn-Tweedie1993 定理6.1]．
+
+      > _Proposition 6.1_. Suppose that $\Phi$ is positive Harris recurrent, and that some skeleton chain is irreducible. If $C$ is petite, then there exists a constant $T>0$ and a non-trivial measure $\mu$ such that $P^s(x,-)\ge\mu(-)\;(s\ge T,x\in C)$. [@Meyn-Tweedie1993]_
+
+:::
+
+### $L_t$ の指数エルゴード性
+
+#### 指数エルゴード性の必要条件
+
+$V:\R^k\to\cointerval{1,\infty}$ に対して，**$V$-一様エルゴード的** であるとは，任意の $x\in\R^k$ に対して，ある $R>0,\rho\in(0,1)$ が存在して
+$$
+\norm{P^t_L(x,-)-\pi}_V\le V(x)R\rho^t,\qquad t\ge0,
+$$
+が成り立つことをいう．ただし，
+$$
+\norm{A}_V:=\sup_{\abs{f}\le V}\int_{\R^k}f(x)A(dx).
+$$
+
+[@Meyn-Tweedie2009 pp.336-337] 第 14 章にいう $f$-エルゴード性に当たる概念であることに注意．$V$-一様エルゴード性は第 16 章で別の意味に使われている．
+
+::: {.callout-tip icon="false" title="定理2.2（Langevin 拡散の指数エルゴード性）"}
+$\nabla\log\pi$ は $C^1(\R^k)$-級で，ある $N,a,b>0$ が存在して
+$$
+\nabla\log\pi(x)\cdot x\le a\abs{x}^2+b,\qquad\abs{x}>N,
+$$
+を満たすとする．このとき，Langevin 拡散 $\{L_t\}$ について次が成り立つ：
+
+1. 任意の $V\in C^2(\R^k)$ であって，$V\ge1$ かつ，ある $b,c>0$ と非空コンパクト集合 $C\compsub\R^k$ とについて
+$$
+A_LV\le-cV+b1_C
+$$
+を満たすものについて，$V$-一様エルゴード的である．
+1. $L$ が指数エルゴード的ならば，ある非空コンパクト集合 $C\compsub\R^k$ について，ある $\kappa>1,\delta>0$ が存在して，任意のスタート地点 $x\in \R^k$ について，
+$$
+\sup_{x\in C}\E[\kappa^{\tau_C^\delta}]<\infty,
+$$
+$$
+\tau^\delta_C:=\inf\Brace{t\ge\delta\mid L_t\in C}.
+$$
+:::
+
+::: {.callout-note icon="false" title="証明" collapse="true"}
+1. 非空コンパクト集合 $C\compsub\R^k$ は小集合であるから，これは成り立つ．[@Meyn-Tweedie2009 pp.336-337] 定理 14.0.1 が Markov 連鎖に関して与えている消息である．
+2. 任意の $\delta>0$ について，$\delta$-スケルトンも幾何エルゴード的である．この $\delta$-スケルトンに関する $C$ への到着時刻は $\tau^\delta_C$ よりも必ず大きくなる．
+
+      $L_t$ は強 Feller であるから，$C$ は $\delta$-スケルトンに関しても小集合である．あとは，Markov 連鎖に関する幾何エルゴード定理より従う．^[例えば [@Meyn-Tweedie2009 定理15.0.1]．]
+:::
+
+#### 指数エルゴード性の十分条件
+
+$-\nabla\log\pi=O(\abs{x}^{2k-1})\;(\abs{x}\to\infty)$ としたとき，後述の定理 2.4 の条件である $k<1/2$ を満たさない限り，$k\ge1/2$ まで指数エルゴード性は成り立ち続ける．^[[@Hairer2021-Convergence p.34] など．]
+
+::: {.callout-tip icon="false" title="定理2.3（Langevin 拡散の指数エルゴード性）"}
+ある $S>0$ が存在して， $\abs{x}\ge S$ 上で $\pi$ は有界であるとする．加えて，ある $d\in(0,1)$ が存在して
+$$
+\liminf_{\abs{x}\to\infty}(1-d)\abs{\nabla\log\pi(x)}^2+\nabla^2\log\pi(x)>0
+$$
+を満たすならば，$\{L_t\}$ は指数エルゴード的である．
+:::
+
+::: {.callout-note icon="false" title="証明" collapse="true"}
+上の定理の 1. のドリフト条件を示せば良い．$V=\pi^{-d}\;(0<d<1)$ と取れば良い．このとき，
+$$
+2A_LV=V\Paren{\abs{\nabla\log\pi}^2(d^2-d)-d\nabla^2\log\pi}.
+$$
+
+:::
+
+#### 指数エルゴード性が成り立たないとき
+
+指数エルゴード性が成り立たない場合は，返ってこない時，棄却率が高すぎる時，急に動く場合の３つが考えられる．
+
+::: {.callout-tip icon="false" title="定理2.4（Langevin 拡散が指数エルゴード性を失うとき）"}
+$\abs{\nabla\log\pi(x)}\to0$ ならば，$\{L_t\}$ は指数エルゴード的でない．
+:::
+
+::: {.callout-note icon="false" title="証明" collapse="true"}
+上の定理の 2. と矛盾させれば良い．幾何エルゴード的だと仮定し，コンパクトな Kendall 集合 $C\compsub\R^k$ が存在するとする：
+$$
+\sup_{x\in C}\E[\kappa^{\tau^\delta_C}]<\infty.
+$$
+ある $R>0$ が存在して，
+$$
+\abs{\nabla\log\pi(x)}\le2(\log\kappa)^{1/2}\quad(\abs{x}\ge R).
+$$
+このとき，$S\ge\sup_{x\in C}\abs{x}\lor R$ を取り，$\abs{y}\ge2S$ を満たす地点 $y\in\R^k$ からスタートしたとすると，$Z_t:=\abs{L_t}$ は，$a(x)>-(\log\kappa)^{1/2}\;(\abs{x}>S)$ を満たす係数について
+$$
+dZ_t=dW_t+a(L_t)dt
+$$
+を満たす．$B_t:=W_t-(\log\kappa)^{1/2}t$ とし，それぞれの過程の $S$ への到着時刻 $\sigma(Z),\sigma(B)$ を考えると，$\sigma(Z)\ge\sigma(B)\;\as$ が成り立つ．このとき，
+\begin{align*}
+  \P_y[\tau_C>t]&\ge\P_y[\sigma(Z)>t]\\
+  &\ge\P_y[\sigma(B)>t]\\
+  &\ge\Phi\paren{\frac{-S+t(\log\kappa)^{1/2}}{\sqrt{t}}}-e^{2S(\log\kappa)^{1/2}}\Phi\paren{\frac{-S-t(\log\kappa)^{1/2}}{\sqrt{t}}}.
+\end{align*}
+最後の式は Bachelier-Lévy の公式による．$\sigma(B)$ の密度を $f$ とすると，
+$$
+\frac{\log f(t)}{t}\to-\frac{\log\kappa}{2}.
+$$
+これは矛盾を起こすらしい．
+
+:::
+
+### 指数収束する例
+
+#### １次元クラス $\cE(\beta,\gamma)$
+
+#### 多次元指数分布族 $\cP_m$
+
+## ULA アルゴリズム
+
+## MALA アルゴリズム
+
+## 結論
+
+## References

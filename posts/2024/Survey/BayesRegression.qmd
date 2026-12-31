@@ -1,0 +1,705 @@
+---
+title: "`brms` を用いたベイズ重回帰分析"
+subtitle: "BMI データを題材として"
+author: "司馬博文"
+date: 12/10/2024
+date-modified: 12/12/2024
+categories: [Bayesian Statistics, Statistics, R]
+bibliography: 
+    - ../../../assets/2023.bib
+    - ../../../assets/2024.bib
+    - ../../../assets/2025.bib
+csl: ../../../assets/apalike.csl
+abstract-title: 概要
+abstract: |
+    ベイズ重回帰分析は解析者のデータへの理解を促進する強力な探索的データ解析手法である．
+    このことを `brms` パッケージと BMI データを用いて例証する．
+    １変数の場合から始め，変数を追加して挙動が変わるのを解釈・検証（残差プロット・事後予測プロット）しながら慎重に進んでいく．
+    交差検証による事後予測スコア elpd を用いて，データの非線型変換を利用することで，非線型な関係を見出す方法を扱う．
+    ここまで行えば，データの階層化やノンパラメトリックな手法の採用などの次のステップが自然と見えてくるだろう．
+image: Files/elpd.svg
+code-fold: false
+execute:
+    cache: true
+listing: 
+    -   id: lst-survey
+        type: grid
+        sort: false
+        contents:
+            - "BayesANOVA.qmd"
+            - "../Computation/brms.qmd"
+            - "BDA1.qmd"
+        date-format: iso
+        fields: [title,image,date,subtitle]
+    -   id: lst-embedding
+        type: grid
+        grid-columns: 1
+        grid-item-align: center
+        sort: false
+        contents:
+            - "BDA2.qmd"
+        date-format: iso
+        fields: [title,image,date,subtitle]
+    -   id: lst-embedding2
+        type: grid
+        grid-columns: 1
+        grid-item-align: center
+        sort: false
+        contents:
+            - "../TransDimensionalModels/BayesSelection.qmd"
+        date-format: iso
+        fields: [title,image,date,subtitle]
+---
+
+{{< include ../../../assets/_preamble.qmd >}}
+
+## はじめに
+
+ベイズ線型回帰分析は多くのデータ解析における「最初の一歩」である．ベイズ回帰分析から始まるベイズのワークフローや，理論的な背景は次稿を参照：
+
+::: {#lst-survey}
+:::
+
+ここではベイズ回帰モデルに変数を増やしていく際の解釈の変化や，変数の選択の問題などの実際的な問題を扱う．
+
+```{r}
+#| echo: false
+path <- "~/Desktop/Mentalism/3-BayesianDataAnalysis/Files/data.xlsx"
+```
+
+```{r}
+#| output: false
+library(readxl)
+raw_df <- read_excel(path)
+```
+
+```{r}
+#| output: false
+#| echo: false
+library(dplyr)
+raw_df <- raw_df %>%
+  rename(LAB = LAB_color_100)
+```
+
+## ベイズ線型重回帰
+
+### ベイズ単回帰の実行と視覚化
+
+<!-- 
+```{r}
+#| output: false
+library(rstanarm)
+options(auto_write = TRUE)
+options(mc.cores = parallel::detectCores())
+
+fit1 <- stan_glm(
+  formula = BMI ~ LAB,
+  data = raw_df,
+  chains = 4, iter = 5000, cores = 4
+)
+```
+
+```{r}
+prior_summary(fit1)
+```
+
+```{r}
+print(fit1)
+```
+-->
+
+最終的には
+$$
+\texttt{BMI} = \beta_0 + \beta_{\texttt{LAB}}\cdot\mathtt{LAB} + \beta_{\texttt{LDL}}\cdot\mathtt{LDL} + \beta_{\texttt{LAB:LDL}}\cdot\mathtt{LAB}\cdot\mathtt{LDL} + \epsilon
+$$
+$$
+\beta_0\sim\rt(3;\mu_0,3.4),\qquad\ep\sim\rN(0,\sigma^2),
+$$
+$$
+\beta_{\texttt{LAB}},\beta_{\texttt{LDL}},\beta_{\texttt{LAB:LDL}}\sim\rN(0,\infty),\qquad\sigma\sim\rt(3;0,3.4),
+$$
+という５つのパラメータを持ったモデルを考えるが，ここではまず１つの説明変数 LAB にのみ注目する．
+
+なお，分散パラメータに出てくる $3.4$ の数字は，被説明変数 BMI の標本分散である：
+
+```{r}
+sqrt(var(raw_df$BMI))
+```
+
+```{r}
+#| output: false
+library(brms)
+model1 <- bf(
+  BMI ~ LAB
+)
+fit1 <- brm(
+  formula = model1,
+  data = raw_df,
+  chains = 4, iter = 5000, cores = 4
+)
+```
+
+```{r}
+library(knitr)
+kable(get_prior(
+  formula = model1,
+  data = raw_df
+))
+```
+
+```{r}
+plot(fit1, variable = c("b_Intercept", "b_LAB"))
+```
+
+```{r}
+summary(fit1)$fixed
+```
+
+$\beta_{\texttt{LAB}}$ の最頻値＝最尤推定量は $0.6$ である．これは，LAB が $1$ 違う個人の間で BMI の値が約 $0.6$ 違うと解釈できる．
+
+例えば LAB が $3.0$ の個人の予測される BMI は
+$$
+\mathtt{BMI}\approx20.7+0.6\times3.0=22.5
+$$
+となる．
+
+```{r}
+#| fig-caption: 回帰直線のプロット
+#| label: fig-fit1-line
+plot(raw_df$LAB, raw_df$BMI, xlab="LAB", ylab="BMI")
+abline(summary(fit1)$fixed[1,1], summary(fit1)$fixed[2,1])
+```
+
+しかしこの図を見ればわかる通り，LAB は BMI の変動の一部しか説明しておらず，上述ような点推定的な議論にどれほど意味があるかは疑問である．
+
+ベイズ回帰では幅を持って結果を理解できるため，その美点を活かさない理由はない．
+
+```{r}
+plot(raw_df$LAB, raw_df$BMI, xlab="LAB", ylab="BMI")
+sims <- as.matrix(fit1)
+sims_to_display <- sample(nrow(sims), 100)
+for (i in sims_to_display) {
+  abline(sims[i, 1], sims[i, 2], col = "gray")
+}
+abline(summary(fit1)$fixed[1,1], summary(fit1)$fixed[2,1])
+```
+
+### モデルのチェック：事後予測分布と残差プロット {#sec-pp-check1}
+
+さらにベイズ模型は事後予測分布をプロットし，実際の観測データと比べることで，モデルがデータ生成過程をどれほど反映できているかが瞬時に把握できる：
+
+```{r}
+synthetic_data <- posterior_predict(fit1, newdata = data.frame(LAB = 3.0), ndraws = 10000)
+hist(synthetic_data, nclass = 100, xlab = "BMI", main = "Predicted BMI for a person with LAB = 3.0")
+```
+
+```{r}
+p1 <- pp_check(fit1, ndraws = 100)
+p1
+```
+
+事後予測分布のプロットを見ると，モデルが取り逃がしている構造として，BMI の分布が左右で非対称であることがあることがわかる．回帰直線のプロット @fig-fit1-line を見ても，直線の上側の点の方が裾が広く分散している．
+
+「やせ」と「肥満」は対称ではないのである．
+
+残差をプロットすることでさらに明らかになる：
+
+```{r}
+#| fig-cap: 残差のプロット
+#| label: fig-fit1-res
+res <- residuals(fit1)
+plot(raw_df$LAB, res[,1], xlab="LAB", ylab="Residuals")
+abline(0,0)
+```
+
+ただし，残差と事後予測分布には，標本内のデータを見ているか，標本外のデータを想定しているかという大きな違いがある．
+
+この２つの結果が乖離している場合，モデルが標本に過適合していることを疑う必要がある．具体的には次節 [-@sec-model-validation] 参照．
+
+### 変数の追加による係数の解釈の変化
+
+ここに新たな変数 LDL を追加すると，LAB の係数 $\beta_{\texttt{LAB}}$ は $0.6$ から $0.5$ に減少する．これはどういう意味だろうか？
+
+```{r}
+#| output: false
+model2 <- update(model1, BMI ~ LAB + LDL)
+fit2 <- brm(
+  formula = model2,
+  data = raw_df,
+  chains = 4, iter = 5000, cores = 4
+)
+```
+```{r}
+plot(fit2, variable = c("b_Intercept", "b_LAB", "b_LDL"))
+```
+
+一般に係数の追加は層別に当たる．例えばこの結果は，**LDL の値が同じ人の中では** LAB が $1$ 違う人の BMI の値が $0.5$ 違うと解釈できる．
+
+```{r}
+summary(fit2)$fixed
+```
+
+ここで $\beta_{\texttt{LDL}}$ の値が極めて小さいことに気づくかもしれない．これは LAB に比べて LDL の影響が小さいことを意味しない．なぜならばこの２つの変数はスケールが約 $10^2$ 違うためである．LDL は 100 のスケール，LAB は 1 のスケールである．
+
+説明変数 LAB と LDL のどちらが重要か，どっちをモデルに含めるべきかは全く別の方法で議論する必要がある．
+
+### データの正規化：係数同士の比較 {#sec-standardization}
+
+係数同士の比較をするためには，説明変数のスケールを揃える必要がある．
+
+そこでデータを正規化してみる：
+
+```{r}
+#| output: false
+df <- data.frame(
+  sBMI = scale(raw_df$BMI),
+  sLAB = scale(raw_df$LAB),
+  sLDL = scale(raw_df$LDL)
+)
+
+model2s <- bf(sBMI ~ sLAB + sLDL)
+fit2s <- brm(
+  formula = model2s,
+  data = df,
+  chains = 4, iter = 5000, cores = 4
+)
+```
+
+```{r}
+plot(fit2s, variable = c("b_Intercept", "b_sLAB", "b_sLDL"))
+```
+
+$\beta_{\texttt{LDL}}$ の方が $0$ に近く推定されていることがわかる．
+
+```{r}
+summary(fit2s)$fixed
+```
+
+データを正規化してしまったため，直接的な係数の解釈はできないが，係数を相互に比較できる．
+
+係数の大小を見ることで，LAB の方が有効な説明変数であるように思える．だが元々 LAB は $0$ から離れた値だったが，LDL を入れた途端にいずれも $0$ にかぶりかけている．これは２つの間に共線型性が存在するためである．
+
+```{r}
+plot(df$sLAB, df$sLDL, xlab = "LAB", ylab = "LDL")
+lm(sLDL ~ sLAB, data = df) %>% abline()
+```
+
+またその他のモデルの性質は変わらない．例えば事後予測分布も変わらない．
+
+```{r}
+library(gridExtra)
+p2s <- pp_check(fit2s, ndraws = 100)
+p2 <- pp_check(fit2, ndraws = 100)
+grid.arrange(p2, p2s, nrow = 1)
+```
+
+### 交差項の係数の解釈
+
+再び正規化する前のデータに戻る．
+
+```{r}
+#| output: false
+model3 <- update(model2, BMI ~ LAB * LDL)
+fit3 <- brm(
+  formula = model3,
+  data = raw_df,
+  chains = 4, iter = 5000, cores = 4
+)
+```
+```{r}
+plot(fit3, variable = c("b_Intercept", "b_LAB", "b_LDL", "b_LAB:LDL"))
+```
+
+```{r}
+summary(fit3)$fixed
+```
+
+交差項を含む線型回帰における係数の解釈はさらに限定的になる．
+
+$\beta_{\texttt{LAB}}$ は LDL が $0$ である人が仮にいたとした場合の，LAB が $1$ 違う人の間の BMI の平均的な違いを表す，と解釈できる．（LDL の平均が $0$ になるように変数変換をして回帰するともっと自然な解釈ができる）．
+
+$\beta_{\texttt{LAB:LDL}}$ は片方の係数 $\beta_{\texttt{LAB}}$ を固定した際，LDL が $1$ だけ違うグループにおける係数 $\beta_{\texttt{LDL}}$ との違いを表す．
+
+すなわち交差項の追加は，LDL に依って層別し，それぞれのグループに異なる $\beta_{\texttt{LAB}}$ を推定することを可能にする．この点で階層モデリングに似ている．
+
+### 交差項の層別効果の視覚化
+
+交差項 `LAB*LDL` の追加は，LDL の違うサブグループの間に異なる LAB をフィッティングすることを可能にする．
+
+このことを最もよく見るには，LDL が上半分か下半分かで LAB の係数がどう変わるかを見るのが良い．
+
+```{r}
+raw_df$LDLcate2 <- ifelse(raw_df$LDL > median(raw_df$LDL), "High", "Low")
+```
+
+```{r}
+#| output: false
+model3_cate <- bf(BMI ~ LAB * LDLcate2)
+fit3_cate <- brm(
+  formula = model3_cate,
+  data = raw_df,
+  chains = 4, iter = 5000, cores = 4
+)
+```
+
+```{r}
+plot(raw_df$LAB, raw_df$BMI, xlab="LAB", ylab="BMI")
+b_hat <- summary(fit3_cate)$fixed
+abline(b_hat[1,1], b_hat[2,1], col = "red")
+abline(b_hat[1,1] + b_hat[3,1], b_hat[2,1] + b_hat[4,1], col = "blue")
+legend("topleft", # または "topright", "bottomleft", "bottomright" など
+       legend = c("High", "Low"),
+       col = c("red", "blue"),
+       lty = 1)
+```
+
+LDL が大きいと，LAB の BMI に与える影響は緩やかになることがわかる．LDL の方が LAB の代わりに BMI の増加を説明してしまっているとも考えられる．
+
+<!--
+
+### まとめ
+
+線型回帰において，説明変数の追加は，「他の説明変数を固定したグループ内での」係数の推定に変化する（階層モデリングにつながる見方）．
+
+```{r}
+#| output: false
+model3s <- update(model2s, sBMI ~ sLAB * sLDL)
+fit3s <- brm(
+  formula = model3s,
+  data = df,
+  chains = 4, iter = 5000, cores = 4
+)
+```
+```{r}
+plot(fit3s, variable = c("b_Intercept", "b_sLAB", "b_sLDL", "b_sLAB:sLDL"))
+```
+
+```{r}
+summary(fit3s)$fixed
+```
+
+全ての係数がほとんど０に近い値になってしまった．
+
+しかし事後予測分布はあまり変わらないようである．
+
+```{r}
+p3s <- pp_check(fit3s, ndraws = 100)
+grid.arrange(p2s, p3s, nrow = 1)
+```
+-->
+
+## モデル検証 {#sec-model-validation}
+
+### はじめに
+
+残差プロットや事後予測プロットによるモデルの検証は，解析と並行して見てきた．
+
+ここではより詳細に，モデルの予測性能に基づいた検証・比較方法を見る．
+
+交差検証法によるスコア `elpd_loo` によるモデル比較が一つ推奨される．
+
+### 決定係数
+
+@fig-fit1-line の回帰直線のプロットと @fig-fit1-res の残差プロットを見ると，残差がまだ構造を持っていることがわかる．
+
+```{r}
+#| fig-cap: fit3 の残差のプロット
+#| label: fig-fit3-res
+res <- residuals(fit3)
+plot(raw_df$LAB, res[,1], xlab="LAB", ylab="Residuals")
+abline(0,0)
+```
+
+この残差は標本分散 $\wh{\sigma}^2$
+
+```{r}
+sigma <- sqrt(var(res)[1,1])
+print(sigma)
+```
+
+を持っている．
+
+ひとまず LAB と LDL について回帰をすることで，データの変動がどれほど説明できたかを考えてみよう．
+
+$$
+R^2:=1-\frac{\wh{\sigma}^2}{s_y^2}=\frac{s_y^2-\wh{\sigma}^2}{s_y^2}
+$$
+
+という値は [**決定係数**](https://ja.wikipedia.org/wiki/決定係数) [@Wright1921] と呼ばれ，データ $y$ の分散 $s_y^2$ のうち「説明された分散」の割合を表す．^[決定係数は，回帰が OLS 推定量により推定された場合には $Y$ と説明変数のベクトル $X$ との間の **重相関係数** とも一致する [@Mudholkar2014], [@Ding2024LinearModels p.89]．[@Gelman-Hill-Vehtari2020 p.168] も参照．一般に決定係数は母集団の多重相関係数の一致推定量だと見れる．こうみた場合のバイアスを低減・脱離した値に，自由度調整済み決定係数，[@Olkin-Pratt58-UMVestimator-CorrelationCoefficient] 推定量などが存在する．]
+
+```{r}
+1-sigma^2/var(raw_df$BMI)
+```
+
+データの変動の $4\%$ しか説明できていないことがわかる．
+
+### ベイズ決定係数
+
+ベイズ決定係数 [@Gelman+2019] は `brms` パッケージで次のように計算できる：
+
+```{r}
+bayes_R2(fit3)
+```
+
+以上の $R^2$ の議論では係数を点推定して「残差」を議論していたが，モデルのパラメータ（の関数）である以上，ベイズ推定することもできる．
+
+ベイズ決定係数（の事後予測値）は，事後予測分布からのサンプルを用いて複数回予測値 $\wh{y}_i$ を計算し，
+$$
+R^2_{\texttt{Bayes}}:=\frac{\V[\wh{y}]}{\V[\wh{y}]+\sigma^2}
+$$
+という値で「データの変動のうち説明された割合」を表す．
+
+### AIC
+
+[@Akaike74-AIC] は次のように定義される：
+$$
+\mathtt{AIC}=-2\Paren{\sup_\theta\log p(y|\theta)}+2p.
+$$
+
+第１項は deviance とも呼ばれ，残差を表す．
+
+AIC は新たなデータ点が観測された際の，そのデータ点に対するデビアンス（ある種の損失）の推定量となっており，小さいほどよい．
+
+AIC と同様の推定を，計算機集約的に行う方法に次節の交差検証法がある：
+
+### 交差検証と elpd
+
+事後予測検証では事後分布と観測を比較したが，よりこの好ましくは新しい（推定に用いていない）データと突き合わせることである．
+
+LOO (Leave-One-Out) 交差検証 [@Stone1974] では，データを１つだけ抜いてモデルを推定し，このモデルの予測値と実際の値を比較するモデル検証法である．
+
+`brms` パッケージでは [`loo` パッケージ](https://mc-stan.org/loo/reference/loo-glossary.html) を内部で利用して高速に計算することができる．
+
+```{r}
+loo(fit3)
+```
+
+回帰分析において予測値と実際の（省いていた）データの乖離は，AIC を踏襲して事後予測分布のスコア関数で測る [@Vehtari+2017 p.1414]．
+
+elpd (expected log predictive density) は，LOO 交差検証により得る，（省いていた）データの対数尤度の平均である：
+$$
+\mathrm{elpd}_{\text{loo}}:=\sum_{i=1}^n\log p(y_i|y_{-i})=\sum_{i=1}^n\int p(y_i|\theta)p(\theta|y_{-i})\,d\theta.
+$$ {#eq-def-elpd}
+
+この値が大きいほどモデルの予測が良い．一般に elpd は，一度見たことあるデータ点に対する事後予測スコアよりも低くなる．^[訓練に用いたデータ点に関する事後予測スコアはdeviance と関係があり，$-2$ を乗じたものは deviance と同じスケールになる [@Gelman-Hill-Vehtari2020 p.174], [@Vehtari+2017 p.1427]．AIC は deviance から $2p$ を引いたものである [@Gelman-Hill-Vehtari2020 p.175]．] この際の差は `p_loo` が測っており，乖離が大きすぎるとモデルがデータに過適合していることを表す．
+
+`p_loo` は有効パラメータ数の（一致）推定量である．今回のモデルには切片項と `LAB`, `LDL`, `LAB:LDL` そして `sigma` の５つのパラメータがあるが，それより $0.6$ だけ大きい値が出ている．
+
+最後の列は情報量規準のスケールにしたものである：
+$$
+\mathtt{looic}=-2\times\mathrm{elpd}_{\text{loo}}.
+$$
+
+一般に LOO-CV は計算が大変であるが，`loo` パッケージは Pareto Smoothed Importance Sampling (PSIS) [@Vehtari+2015] を用いて高速に計算している．
+
+$k>0.7$ の場合はこれがうまくいっていないことを示唆する．この下で $\mathtt{p_loo}>p$ はモデルの誤特定を示唆する．
+
+### 事後予測スコアによるモデル比較 {#sec-posterior-predictive-score}
+
+`brms` パッケージでは `loo_compare` 関数で２つのモデルの elpd スコアを比較できる：
+
+```{r}
+loo_compare(loo(fit1), loo(fit2))
+```
+
+`elpd_diff` の値は標準偏差と比べて大変に小さい．交差検証の観点からは，`LDL` の追加は BMI の予測の観点から全く違いがないことがわかる．
+
+### ベイズワークフロー
+
+この elpd を基本としたモデルの比較は極めて強力である．
+
+線型モデルが適切な場合，適切な説明変数を新たに作ったり，不要な説明変数を除去して推定を安定化させることで，最適な予測力を持つ線型モデルが特定できる．
+
+[@Gelman-Hill-Vehtari2020 p.206] などの解析例も参照．
+
+その際に elpd は，事後予測分布のプロットを見るという視覚的な方法よりも定量的な指標として大活躍することになる．
+
+しかし時には線型性の仮定が不適切であるという仮説・結論に行き着く場合もある．
+
+## 非線型性への憧憬
+
+### はじめに
+
+LAB による BMI への回帰の残差には，左右の非対称性が見られる [-@sec-pp-check1]．
+
+そして更なる変数 LDL の追加は予測の観点では特に影響がないことがわかった [-@sec-posterior-predictive-score]．
+
+そこでここでは手軽に非線型性を取り入れる方法として，データを変換することを考える．
+
+第 [-@sec-standardization] 節でデータを標準化すると回帰モデルの係数の解釈が容易になることみた．
+
+しかしデータの線型変換は線型回帰モデルを変えず，推定には何の影響も与えない．
+
+そこでここでは非線型な変換に注目する．
+
+### 被説明変数の対数変換
+
+線型回帰モデリングにおける最大の仮定は，説明変数の加法性と，$y$ への効果の線型性である：
+$$
+y=\beta_0+\beta_1x_1+\beta_2x_2+\cdots.
+$$
+
+LAB や LDL の BMI への影響が線型であると見るのは相当横暴な仮定である．LAB と LDL が両方高いことが相乗的に BMI を高めるシナリオの方があり得そうである．
+
+BMI も LAB も LDL も正の値しか取らないこともあり，対数変換を考えることは良い第一歩だろう．
+
+```{r}
+#| output: false
+model1_log <- update(model1, log(BMI) ~ LAB)
+fit1_log <- brm(
+  formula = model1_log,
+  data = raw_df,
+  chains = 4, iter = 5000, cores = 4
+)
+```
+
+```{r}
+res <- residuals(fit1_log)
+plot(raw_df$LAB, res[,1], xlab="LAB", ylab="Residuals (on log scale)")
+abline(0,0)
+```
+
+残差プロットを見ると，元のスケールでの線型回帰 @fig-fit1-res と比べて非対称性は軽減している．
+
+<!-- 
+```{r}
+pp_check(fit1_log, ndraws = 100)
+```
+-->
+
+
+```{r}
+#| output: false
+library(bayesplot)
+```
+```{r}
+yrep <- posterior_predict(fit1_log, ndraws = 100)
+p1_log <- ppc_dens_overlay(raw_df$BMI, exp(yrep))
+grid.arrange(p1, p1_log, nrow=1)
+```
+
+事後予測分布も改善しているのがわかる．
+
+### 変換前後のモデルの比較：Jacobian の補正
+
+ただし，説明変数を対数スケールに変換してしまったので，直接 LOO スコアを比較することはできないことに注意する：
+
+```{r}
+loo_fit1 <- loo(fit1)
+loo_fit1_log <- loo(fit1_log)
+loo_compare(loo_fit1, loo_fit1_log)
+```
+
+実際，`fit1` の elpd が $-2211$ であるのに対し，`fit1_log` は $426$ とスケールが全く違う：
+
+```{r}
+loo_fit1_log
+```
+
+しかし elpd の定義 ([-@eq-def-elpd]) を見ると，$y_i$ の密度変換をするために，Jacobian の値を加えれば良いことがわかる．
+
+それぞれの項は `loo(fit1_log)$pointwise[,1]` に格納されている：
+
+```{r}
+sum(loo_fit1_log$pointwise[,1])
+```
+
+```{r}
+loo_fit1_Jacobian <- loo_fit1_log
+loo_fit1_Jacobian$pointwise[,1] <- loo_fit1_log$pointwise[,1] - log(raw_df$BMI)
+sum(loo_fit1_Jacobian$pointwise[,1])
+```
+
+```{r}
+loo_compare(loo_fit1_Jacobian, loo_fit1)
+```
+
+::: {.callout-note title="背景" icon="false" collapse="true"}
+
+$x$ を BMI，$y:=\log x$ とする．`fit1_log` の elpd は
+$$
+\log p(y)
+$$
+によって計算されているところを，変数変換
+$$
+p(y)\,dy=\frac{p\paren{\log x}}{x}\,dx
+$$
+を施すことで
+$$
+\log p(y)\mapsto\log p(\log x)-\log x
+$$
+という関係を得る．
+
+左辺が `fit1_log` の elpd のスケールであり，右辺の $\log p(\log x)$ の部分が `fit1` の elpd のスケールである．$-\log x$ の Jacobian に対応する部分を加える必要がある．
+
+:::
+
+被説明変数に対数変換を施すことで，モデルの予測性能が改善したことがわかる．
+
+### 説明変数の対数変換：log-log モデル
+
+同様に説明変数にも対数変換を施すことができる．
+
+```{r}
+#| output: false
+model1_loglog <- update(model1_log, log(BMI) ~ log(LAB))
+fit1_loglog <- brm(
+  formula = model1_loglog,
+  data = raw_df,
+  chains = 4, iter = 5000, cores = 4
+)
+```
+
+```{r}
+yrep <- posterior_predict(fit1_loglog, ndraws = 100)
+p1_loglog <- ppc_dens_overlay(raw_df$BMI, exp(yrep))
+grid.arrange(p1_log, p1_loglog, nrow=1)
+```
+
+予測性能はわずかに悪化していることがわかる：
+
+```{r}
+loo_compare(loo(fit1_log), loo(fit1_loglog))
+```
+
+```{r}
+median(loo_R2(fit1_log))
+median(loo_R2(fit1_loglog))
+```
+
+しかし log-log モデルの係数は弾力性 (elasticity) としての解釈ができることもあり，解釈性の観点から選好されることがある [@Gelman-Hill-Vehtari2020 p.195]．
+
+### 離散変数化
+
+離散変数の扱いは連続変数よりも難しくなる．基本的に一般化線型モデルの枠組みが必要になる．
+
+::: {#lst-embedding}
+:::
+
+しかし連続変数間の関数関係が複雑だと思われる場合，ノンパラメトリック手法を求める前に，変数を離散化して解析することも得るものが大きい場合が多い．
+
+このような設定は，離散変数を扱う積極的な理由になる．非線型性を扱うために設定を簡略化するのである．
+
+## おわりに
+
+BMI を LAB と LDL から予測する問題を，線型回帰モデルから始めた．
+
+交差項を追加することで，LDL が違う群に対して LAB がどう変わるかの層別の違いを見ることができる．
+
+事後予測分布によるモデルのチェックは残差プロットと同様に，極めて手軽かつ有力なモデル検証の方法である．
+
+これにより関数関係の非線型性が疑われたため，被説明変数 BMI に対して対数変換を施して線型回帰をすると，予測性能の改善が見られた．
+
+事後予測分布のプロットだけでなく，その「よさ」の定量的な指標として交差検証による事後予測スコア elpd [@Vehtari+2017] があることを学んだ．
+
+::: {#lst-embedding2}
+:::
+
+## 文献紹介 {.appendix}
+
+[10 節 @Gelman-Hill-Vehtari2020] に線型重回帰モデルにおいて，係数の解釈法が丁寧に解説されている．
+
+[11 節 @Gelman-Hill-Vehtari2020] はモデルの検証法を扱っている．
+
+[@Gelman-Hill-Vehtari2020] では基本的に `rstanarm` パッケージを用いているが，本稿では `brms` パッケージを用いた．
+

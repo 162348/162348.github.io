@@ -1,0 +1,1282 @@
+---
+title: "ベイズ統計学と統計物理学"
+subtitle: "スパース符号の復元を題材として"
+author: "司馬博文"
+date: 6/20/2024
+date-modified: 6/28/2024
+image: posterior.svg
+categories: [Bayesian Statistics, Natural Sciences, Information]
+bibliography: 
+    - ../../../assets/2023.bib
+    - ../../../assets/2024.bib
+csl: ../../../assets/apalike.csl
+abstract-title: 概要
+abstract: ノイズ付きで観測された情報を復元するデノイジング問題は，ベイズ推定問題として扱える．これを統計力学の観点からランダムエネルギーモデルとして解析することで，データ数無限大の極限における振る舞いを理解できる．一般に，ベイズ統計モデルはスピングラスモデルと同一視することができ，その漸近論（特に比例的高次元極限）に閾値現象が出現することはスピングラス系の常磁性相とスピングラス相の相転移と深い対応を持つ．
+format:
+    html:
+        code-fold: false
+execute:
+    cache: true
+listing: 
+  -   id: lst-Bayes
+      type: grid
+      sort: false
+      contents:
+          - Bayes2.qmd
+          - Bayes3.qmd
+          - ../Nature/StatisticalMechanics1.qmd
+      date-format: iso
+      fields: [title,image,date,subtitle]
+  -   id: lst-Bayes2
+      contents:
+          - Bayes2.qmd
+      date-format: iso
+      fields: [title,image,date,subtitle]
+  -   id: lst-Bayes22
+      contents:
+          - Bayes2.qmd
+      date-format: iso
+      fields: [title,image,date,subtitle]
+---
+
+{{< include ../../../assets/_preamble.qmd >}}
+
+本稿では全ての結果に数学的に厳密な証明をつけることを優先し，簡単なモデルを取り上げた．
+
+一般のモデルと，スピングラス理論との大局観は，次稿を参照：
+
+::: {#lst-Bayes}
+:::
+
+## Bayes 推定
+
+符号の誤り訂正，または denoising の文脈で Bayes 推定を考える．
+
+雑音が加わる通信路から受け取った観測から真の信号を推定するというデノイジング問題は，Bayes 推定が自然に選好される格好の設定である．
+
+### デノイジング問題としての設定
+
+情報源は無記憶で，確率分布 $p(x)dx$ に従うとし，通信路は，確率核 $p(y|x)dy$ に従うとする．
+
+送信符号は１つの実数 $x^*\sim p(x)dx$ であったとし，この単一の入力 $x^*$ を $n$ 回独立に観測する：
+$$
+y_1,\cdots,y_n\iidsim p(y|x^*)dy.
+$$
+
+この観測を経たあと，送信符号 $x^*$ はいったい何だったのかを推定することを考えると，極めて自然に Bayes 推定が選択される．
+
+::: {.callout-caution title="純粋な解釈を持つ Bayes 推定" collapse="true" icon="false"}
+
+まず，何の観測もない場合，$x^*$ の確率分布は $p(x)dx$ である（設定上）．
+
+しかし，すでに観測 $y_1,\cdots,y_n$ を経ている．よってこの事象の上での $x^*$ の条件付き分布を計算すれば良いことになる：
+$$
+p(x|y_1,\cdots,y_n) = \frac{p(\b{y}|x)p(x)}{p(\b{y})}
+$$
+$$
+= \frac{\displaystyle p(y_1|x)\cdots p(y_n|x)p(x)}{\displaystyle\int_\R p(y_1|x)\cdots p(y_n|x)p(x)\,dx}
+$$ {#eq-bayes}
+
+こうして，誤り訂正符号の文脈では，Bayes 事前確率・事後確率が純粋に確率（または頻度）としての解釈を持つ．通常の統計的枠組みよりも仮定が多いが，その仮定の形式が Bayes 推定の形式にピッタリなのである．
+
+信号処理と Bayesian formalism の類似性は [@Iba1999 p.3876]，[@Zdeborova-Krzakala2016 p.456] でも指摘されている．
+
+また，統計力学をベイズ推定の特殊な場合とみなせるという見方は，[@Jaynes1957] から始まる．^[[@Zdeborova-Krzakala2016 p.467] も参照．]
+
+:::
+
+### 例：Delta-Gauss 混合 {#sec-example}
+
+入力は $1/2$ の確率で $x=0$ だが，もう $1/2$ の確率で標準正規分布 $\rN(0,1)$ に従うとする：
+$$
+p(x)dx=\frac{1}{2}\delta_0(dx)+\frac{1}{2}\rN(0,1)(dx).
+$$
+通信路は加法的 Gauss 型であるとする：
+$$
+p(x,y)=\frac{1}{\sqrt{2\pi}}\exp\left(-\frac{(x-y)^2}{2}\right).
+$$
+では真値を $x^*=1$ として，$n=10$ 回の観測データを生成してみる：
+
+```{julia}
+using Random
+
+Random.seed!(123)
+data = 1 .+ randn(10)
+print(data)
+```
+
+愚直な計算から，$p(\b{y})$ は次の積分から得られる：
+
+::: {.script-size}
+\begin{align*}
+    p(\b{y})&=\int_\R p(\b{y}|x)p(x)dx\\
+    &=\int_\R \prod_{i=1}^n p(y_i|x)p(x)dx\\
+    &=\frac{1}{2}\frac{1}{(2\pi)^{n+1}}\int_\R\exp\paren{-\frac{1}{2}\sum_{i=1}^n(y_i-x)^2+x^2}dx\\
+    &\qquad+\frac{1}{2}\frac{1}{(2\pi)^n}\exp\paren{-\frac{1}{2}\sum_{i=1}^n(y_i-x)^2}dx.
+\end{align*}
+:::
+
+これを実際に計算した結果は [@Krzakala-Zdeborova2024 p.117] で与えられている．
+
+ここでは，邪教のような計算を啓示するのではなく，Julia と Turing を通じて計算する方法を紹介する [@Storopoli2021]．
+
+```{julia}
+#| output: false
+using Turing, Distributions
+
+prior = MixtureModel([Normal(0.0, 1.0), Normal(0.0, 0.005)], [0.5, 0.5])
+
+@model function mixed_normal_model(data)
+    μ ~ prior
+    for i in 1:length(data)
+        data[i] ~ Normal(μ, 1)
+    end
+end
+
+model = mixed_normal_model(data)
+```
+
+```{julia}
+#| output: false
+chain = sample(model, NUTS(), 100000)
+```
+
+```{julia}
+using MCMCChains, Plots, StatsPlots
+
+plot(chain[:μ], seriestype = :density, xlabel = "x*", ylabel = "Density", title = "Posterior Distribution", color = "#78C2AD")
+
+vline!([1], color = :pink, linewidth = 2, label = "x^* = 1")
+```
+
+```{julia}
+#| echo: false
+#| output: false
+savefig("posterior.svg")
+```
+
+::: {.callout-caution title="注（$x^*=0$ でのアトムについて）" collapse="true" icon="false"}
+
+$x^*=0$ に原子が存在する．
+
+ここでは密度関数は滑らかに見えるが，実際には $x^*=0$ で不連続である．
+
+これは，計算の都合上，$\delta_0$ を $\rN(0,0.005)$ で代用したためである．
+
+:::
+
+### MAP 推定量
+
+::: {.callout-tip title="定義 (maximum a posterior estimator)" icon="false"}
+$$
+\wh{x}:=\argmax_{x\in\R}\;p(x|y_1,\cdots,y_n)
+$$
+で定まる推定量 $\R^n\to\R$ を **MAP 推定量** という．
+:::
+
+例 [-@sec-example] などをはじめ，ほとんどの場面では良い推定量を与え，多くの場合の最初のチョイスとして適しているかもしれない．
+
+しかし，例 [-@sec-example] をさらに変形することで，次のような事後分布が得られる状況は容易に想像がつく：
+
+```{julia}
+#| code-fold: true
+#| label: fig-1
+function f(x)
+    if -1.8 < x < -1.6
+        return 2.5
+    elseif 0 < x < 1.5
+        return 1
+    else 
+        return 0
+    end
+end
+
+plot(f, -2, 2, size=(600, 400), legend=false, color="#78C2AD")
+```
+
+### ベイズ最適推定量
+
+@fig-1 の状況でも，たしかに１点のみを選ぶならば MAP 推定量で良いかもしれないが，$x\le0$ である確率は $x\ge0$ である確率よりも低いため，この意味では，$x\in[0,3/2]$ の範囲に推定量が収まっていた方が好ましいかもしれない．
+
+推定量 $\wh{x}_n:\R^n\to\R$ を評価するには，何らかのアプリオリな **損失** の概念が必要である．これを損失関数 $L:\R^2\to\R$ という形で与える．
+
+すると，損失の期待値が計算可能になり，これを **危険** という：
+$$
+R(\wh{x}_n):=\E[L(\wh{x}_n(\b{Y}),X)].
+$$
+
+このリスクを最小化する推定量を **ベイズ最適推定量**，その際のリスクを **ベイズリスク** という．^[[@Shalev-Shwartz-Ben-David2014 p.25] や [@Krzakala-Zdeborova2024 p.119] に倣った．]
+
+#### $l^2$-ベイズ最適推定量 {#sec-MMSE}
+
+::: {.callout-tip title="命題" icon="false"}
+$L(x,y):=(x-y)^2$ と定める．このとき，**事後平均** がベイズリスクを達成する：
+$$
+\wh{x}(\b{y}):=\int_\R xp(x|\b{y})\,
+dx.
+$$
+:::
+::: {.callout-note title="証明" collapse="true" icon="false"}
+
+:::
+
+@fig-1 の場合では，事後平均は約 $0.1$ で，かろうじて正になる．
+
+#### $l^1$-ベイズ最適推定量
+
+::: {.callout-tip title="命題" icon="false"}
+$L(x,y):=\abs{x-y}$ と定める．このとき，**事後中央値** がベイズリスクを達成する．
+:::
+::: {.callout-note title="証明" collapse="true" icon="false"}
+
+:::
+
+@fig-1 の場合では，事後中央値は $0.5$ となる．大変頑健な推定だと言えるだろう．
+
+#### 最適決定規則
+
+今回の誤り訂正符号の文脈の目標は，$x^*$ の復元であることを思い出せば，今回の損失は $L(x,y)=\delta_0(x-y)$ ととり，復号が成功する確率を最大とする推定量が「最良」と言うべきであろう：
+$$
+R(\wh{x}_n)=\P[\wh{x}_n(\b{Y})=X]
+$$
+
+これは結局 MAP 推定量
+$$
+\wh{x}_n:=\argmax_{x\in\R}p(x|\b{y})
+$$
+で与えられることになる．
+
+## 統計物理からの視点
+
+真のシグナル $x^*\in\R$ を，Bayes 事後平均によって点推定する問題を，統計力学の観点から考察する．
+
+次節 [-@sec-sparse-vector-denoising] で，スパースな一般次元のベクトル $x^*\in\R^d$ を復元する問題に拡張する．
+
+### 事後分布をある物理系の平衡分布と見る {#sec-straightforward-identification}
+
+ベイズの公式 ([-@eq-bayes]) が与える事後分布 $p(x|\b{y})$ は，次の Boltzmann-Gibbs 分布として理解できる：
+$$
+p(x|\b{y})=\frac{e^{\log p(\b{y}|x)p(x)}}{p(\b{y})}
+$$
+$$
+=\frac{e^{-H(x,\b{y})}}{Z(\b{y})},
+$$
+$$
+H(x,\b{y}):=-\log p(\b{y}|x)-\log p(x),
+$$
+$$
+Z(\b{y}):=p(y).
+$$
+
+すなわち，Bayes 事後分布 $p(x|\b{y})$ は，$\R\times\R^n$ を配位空間に持ち，Hamiltonian $H(x,\b{y})$ を持つ正準集団の平衡分布と捉えることができる．
+
+従って，Bayes 事後平均とは，この系に関する熱平均になる．加えて，MAP 推定量とは，この系に関する基底状態となる．
+
+しかし，この系の，物理的な意義どころか，統計的な意義も定かではない．
+
+### もう一つの見方 {#sec-identification}
+
+今回，通信路は加法的に Gauss ノイズを加えるものとしたのであった：
+$$
+p(\b{y}|x)d\b{y}=\rN(x,\sigma^2)^{\otimes n}(d\b{y})
+$$
+この場合，前節 [-@sec-straightforward-identification] でみた方法の他に，事後分布 $p(x|\b{y})$ を次のように理解することもできる：
+$$
+p(x|\b{y})=\frac{e^{-H(x,\b{y})}}{Z(\b{y})},
+$$
+$$
+H(x,\b{y}):=\frac{1}{2\sigma^2}\sum_{i=1}^n(x^2-2xy_i)-\log p(x),
+$$
+$$
+Z(\b{y}):=\paren{\frac{1}{(2\pi\sigma^2)^{\frac{n}{2}}}\frac{e^{-\frac{\abs{\b{y}}^2}{2\sigma^2}}}{p(\b{y})}}^{-1}.
+$$
+
+この Hamiltonian $H$ により定まる系の分配関数 $Z(\b{y})$ は，情報源 $p(x)$ と Gauss 型通信路 $p(\b{y}|x)$ で与えられた観測 $\b{y}$ に関する周辺モデル $p(\b{y})$ と，完全にランダムなホワイトノイズ $\rN(0,\sigma^2)^{\otimes n}$ との尤度比，または [**ベイズ因子**](https://ja.wikipedia.org/wiki/ベイズ因子) になっている．
+
+::: {.callout-note title="式変形" collapse="true" icon="false"}
+\begin{align*}
+    p(x|\b{y})&=p(\b{y}|x)\frac{p(x)}{p(\b{y})}\\
+    &=\frac{p(x)}{p(\b{y})}\frac{1}{(2\pi\sigma^2)^{\frac{n}{2}}}e^{-\frac{1}{2\sigma^2}\sum_{i=1}^n(x-y_i)^2}\\
+    &=\frac{p(x)}{p(\b{y})}\frac{e^{-\frac{1}{2\sigma^2}\sum_{i=1}^ny_i^2}}{(2\pi\sigma^2)^{\frac{n}{2}}}e^{-\frac{1}{2\sigma^2}\sum_{i=1}^n(x^2-2xy_i)}\\
+    &=\frac{p(x)e^{-\frac{1}{2\sigma^2}\sum_{i=1}^n(x^2-2xy_i)}}{Z(\b{y})}\\
+    &=\frac{1}{Z(\b{y})}\exp\paren{\log p(x)-\frac{1}{2\sigma^2}\sum_{i=1}^n(x^2-2xy_i)}
+\end{align*}
+:::
+
+さらに，この系 $H$ における自由エントロピーは，$p(\b{y})$ と $\rN(0,\sigma^2)^{\otimes n}$ との間の KL 乖離度となっている：
+$$
+F_n:=\int_{\R^n}\log\frac{p(\b{y})}{q(\b{y})}p(\b{y})\,d\b{y}=\KL(p,q).
+$$
+ただし，$q$ は $\rN(0,\sigma^2)^{\otimes n}$ の密度とした．
+
+この系の他の物理量も，自由エネルギーと定数倍違うのみとなっている：
+
+::: {.callout-tip title="命題（エントロピーと相互情報量）^[[@Krzakala-Zdeborova2024 p.122]．]" icon="false"}
+
+この Hamiltonian $H$ を持つ系について，
+
+1. エントロピー $H$ は次で与えられる：
+
+    \begin{align*}
+        H(Y)&:=-\int_{\R^n}(\log p(\b{y}))p(\b{y})\,d\b{y}\\
+        &=\frac{n}{2}\log(2\pi\sigma^2)\\
+        &\qquad+\frac{1}{2\sigma^2}\int_{\R^n}\abs{\b{y}}^2p(\b{y})\,d\b{y}-F_n.
+    \end{align*}
+
+2. 相互情報量 $I$ は次で与えられる：
+
+    \begin{align*}
+        I(X,Y)&:=\KL(p(x,y),p(x)p(y))\\\\
+        &=\frac{n}{2\sigma^2}\int_{\R}x^2p(x)\,dx-F_n.
+    \end{align*}
+
+特に，いずれも自由エネルギーの定数倍である
+
+:::
+
+::: {.callout-note title="証明" collapse="true" icon="false"}
+
+1. の式変形は次のとおり：
+   \begin{align*}
+       H(Y)&:=-\int_{\R^n}(\log p(\b{y}))p(\b{y})\,d\b{y}\\
+       &=-\int_{\R^n}p(\b{y})d\b{y}\log q(\b{y})-F_n\\
+       &=-\int_{\R^n}\Paren{-\frac{n}{2}\log(2\pi\sigma^2)-\frac{\abs{\b{y}}^2}{2\sigma^2}}p(\b{y})d\b{y}-F_n\\
+       &=\frac{n}{2}\log(2\pi\sigma^2)+\frac{n}{2\sigma^2}\int_{\R}y_i^2p(y_i)\,dy_i-F_n.
+   \end{align*}
+2. 次の関係式を用いる：
+   $$
+   I(X,Y)=H(Y)-H(Y|X)
+   $$
+   $H(Y)$ は 1. から判明しており，$H(Y|X)$ は次のように計算できる：
+
+   \begin{align*}
+    H(Y|X)&=-\int_{\R^{n+1}}\log p(\b{y}|x)p(\b{y}|x)p(x)\,dxd\b{y}\\
+    &=-\int_{\R^{n+1}}\log\paren{\frac{1}{(2\pi\sigma^2)^{\frac{n}{2}}}\exp\paren{-\frac{1}{2\sigma^2}\sum_{i=1}^n(y_i-x)^2}}p(\b{y}|x)p(x)\,dxd\b{y}\\
+    &=\int_{\R^{n+1}}\paren{\frac{n}{2}\log(2\pi\sigma^2)+\frac{\sum_{i=1}^n(x-y_i)^2}{2\sigma^2}}p(\b{y}|x)p(x)\,dxd\b{y}\\
+    &=\frac{n}{2}\log(2\pi\sigma^2)+\frac{1}{2\sigma^2}\int_\R\paren{\int_{\R^n}\sum_{i=1}^n(x-y_i)^2p(\b{y}|x)\,d\b{y}}\,p(x)dx\\
+    &=\frac{n}{2}\log(2\pi\sigma^2)+\frac{n\sigma^2}{2\sigma^2}\int_\R p(x)\,dx\\
+    &=\frac{n}{2}\log(2\pi\sigma^2)+\frac{n}{2}.
+   \end{align*}
+
+これと，$y_i$ には $x_i$ とこれと独立な分散 $\sigma^2$ のノイズが加わって得られる値であることから，次のように計算できる：
+\begin{align*}
+    I(X,Y)&=H(Y)-\frac{n}{2}\log(2\pi\sigma^2)-\frac{n}{2}\\
+    &=-F_n-\frac{n}{2}+\frac{n}{2\sigma^2}\int_\R y_i^2p(y_i)\,dy_i\\
+    &=-F_n-\frac{n}{2}+\frac{n}{2\sigma^2}\paren{\sigma^2+\int_\R x^2p(x)\,dx}\\
+    &=-F_n+\frac{n}{2\sigma^2}\int_\R x^2p(x)\,dx.
+\end{align*}
+
+:::
+
+### 西森対称性 {#sec-Nishimori-symmetry}
+
+::: {.callout-tip title="命題 [@西森1980]^[[@Zdeborova-Krzakala2016 p.464]，[@Krzakala-Zdeborova2024 p.123] 定理13，[@Iba1999 pp.3876-3877] などで扱われている．西森ライン上のみで見られる性質であるため，西森対称性と呼ぶ．西森ラインについては [次項](Bayes2.qmd#sec-Nishimori-line) も参照．]" icon="false"}
+
+$P:\R\to\R^n$ を確率核，$X^*\in\L(\Om)$ は分布 $\nu\in\cP(\R)$ を持ち，$Y\in\L(\Om;\R^n)$ の分布は
+$$
+\mu(dy)=\int_\R\nu(dx)P(x,dy)
+$$
+で定まるとする．ここで，$Y$ で条件づけた $X^*$ の確率分布を $P^{X|Y}$ とする：
+$$
+\nu(dx)=\int_{\R^n}\mu(dy)P^{X|Y}(y,dx).
+$$
+$$
+X^{(1)},\cdots,X^{(k)}\iidsim P^{X|Y}
+$$
+を独立な確率変数列とすると，次が成り立つ：任意の $f\in\L_b(\R^{n+k})$ について，
+
+\begin{align*}
+    &\quad\E\SQuare{f(Y,X^{(1)},\cdots,X^{(k)})}\\
+    &=\E\Square{f(Y,X^{(1)},\cdots,X^{(k-1)},X^*)}.
+\end{align*}
+
+
+:::
+
+$X^{(1)},\cdots,X^{(k)}$ で表した確率変数の $P^{X|Y}$ に関する積分を Boltzmann 積分または熱平均と呼び，観測を作り出す過程 $(X^*,Y)$ に関する積分を無秩序積分 (disorder expectation) または quenched average という．^[[@Mezard-Montanari2009 p.249] や [@Iba1999 p.3876] などでは thermal average と quenched average の用語が採用されている．]
+
+::: {.callout-note title="証明" icon="false" collapse="true"}
+
+この設定の下で，$(X^*,Y)$ の結合分布が次の２通りで表せていることに注意：
+$$
+\nu(dx)P(x,dy)=\mu(dy)P^{X|Y}(y,dx).
+$$
+従って，
+\begin{align*}
+    &\quad\nu(dx)P(x,dy)P^{X|Y}(y,dx^{(1)},\cdots,dx^{(k)})\\
+    &=\mu(dy)P^{X|Y}(y,dx)P^{X|Y}(y,dx^{(1)},\cdots,dx^{(k)})
+\end{align*}
+に関して $f(Y,X^{(1)},\cdots,X^{(k)})$ の期待値を取ると，次のように計算できる：
+\begin{align*}
+    &\quad\E\SQuare{f(Y,X^{(1)},\cdots,X^{(k)})}\\
+    &=\int_{\R^{n+k}}f(y,x^{(1)},\cdots ,x^{(k-1)},x^{(k)})P^{X|Y}(y,dx^{(1)})\cdots P^{X|Y}(y,dx^{(k)})\mu(dy)\\
+    &=\int_{\R^{n+k}}f(y,x^{(1)},\cdots,x^{(k-1)},x)P^{X|Y}(y,dx^{(1)})\cdots P^{X|Y}(y,dx^{(k-1)})\nu(dx)P(x,dy)\\
+    &=\E\Square{f(Y,X^{(1)},\cdots,X^{(k-1)},X^*)}.
+\end{align*}
+
+確率核 $P$ にまつわる記法は次の記事も参照：
+```{=html}
+<div class="article-card-container">
+    <div class="article-card">
+        <a href="https://162348.github.io/static/Notations.html" target="_blank">
+            <img src="https://162348.github.io/static/Notations.svg" alt="Article Image" class="article-image">
+            <div class="article-content">
+                <h3 class="article-title">数学記法一覧</h3>
+                <p class="article-description">本サイトで用いる記法と規約</p>
+            </div>
+        </a>
+    </div>
+</div>
+```
+:::
+
+::: {.callout-important title="物理的な解釈" collapse="true" icon="false"}
+
+$P^{X|Y}$ に関する積分を $\brac{-}$ で表すことで，何をどのように物理的に解釈しているかが明確になる：
+$$
+\brac{X}=\E[X|Y].
+$$
+
+この見方を採用すると，期待値を
+$$
+\E\SQuare{f(Y,X^{(1)},\cdots,X^{(k)})}=\E^Y\Square{\Brac{f(Y,X^{(1)},\cdots,X^{(k)})}}
+$$
+と二段階で捉えていることになる．右辺の外側の期待値は単に $Y$ のみに関してとっていることになる．
+
+第 [-@sec-identification] 節で考えたモデル $H$ における Boltzmann 分布が $P^{X|Y}$ となり，平均 $\brac{-}$ はこれに関する平均となる．
+
+一方で，Hamiltonian $H$ にもランダム性が残っているのであり，これに関する平均が $(X^*,Y)$ に関する平均に当たる．
+
+こうして，ベイズ統計モデルはスピングラス系（特にランダムエネルギーモデル [@Derrida1980], [@Gross-Mezard1984]）と同一視できるようになる．
+
+だが同時に，スピングラスのサンプリングを困難にする多谷構造も，ベイズ統計に輸入されるのである……．
+
+スピングラスについては，次の記事も参照：
+
+```{=html}
+<div class="article-card-container">
+    <div class="article-card">
+        <a href="https://162348.github.io/posts/2024/Nature/StatisticalMechanics1.html" target="_blank">
+            <img src="https://162348.github.io/posts/2024/Nature/SG.png" alt="Article Image" class="article-image">
+            <div class="article-content">
+                <h3 class="article-title">数学者のための統計力学１</h3>
+                <p class="article-description">Ising 模型とスピングラス</p>
+            </div>
+        </a>
+    </div>
+</div>
+```
+
+:::
+
+### 最小自乗誤差推定量 {#sec-MMSE-via-Nishimori}
+
+第 [-@sec-MMSE] 節で扱った最小自乗誤差推定量の自乗誤差は次のように計算できる：
+
+::: {.callout-tip title="命題（最小自乗誤差の表示）" icon="false"}
+
+$\brac{X}:=\E[X|Y]$ と表す．事後平均推定量の自乗誤差は次のように表せる：
+\begin{align*}
+    \DeclareMathOperator{\MMSE}{MMSE}
+    \MMSE&:=\E\SQuare{\Paren{X-\E[X|Y]}^2}\\
+    &=\E[X^2]-\E\SQuare{\brac{X}^2}.
+\end{align*}
+
+:::
+
+::: {.callout-note title="証明" collapse="true" icon="false"}
+
+\begin{align*}
+    \E[\V[X|Y]]&=\E\SQuare{\Paren{\E[X|Y]-X}^2}\\
+    &=\E\SQuare{\E[X|Y]^2-2X\E[X|Y]+X^2}\\
+    &=\E\SQuare{\E[X|Y]^2}-2\E\SQuare{X\E[X|Y]}+\E[X^2]\\
+    &=\E[X^2]-\E\SQuare{\E[X|Y]^2}.
+\end{align*}
+
+この変形では，繰り返し期待値の法則
+\begin{align*}
+    \E\SQuare{X\E[X|Y]}&=\E\SQuare{\SQuare{X\E[X|Y]\,\bigg|\,Y}}\\
+    &=\E\SQuare{\E[X|Y]^2}
+\end{align*}
+を西森の対称性の代わりに用いたことになる．
+
+換言すれば，西森の対称性を証明したのと同様の方法を本命題にも適用したため，直接命題の適用は回避したことになる．
+
+:::
+
+### KL 乖離度の微分としての分散 {#sec-I-MMSE}
+
+次の定理は，相互情報量 $I$ と MMSE を結びつける定理であるため，[@Guo+2005] 以来，**I-MMSE 定理** と呼ばれている．
+
+::: {.callout-tip title="命題（自由エネルギーによる特徴付け） [@Guo+2005]^[[@Krzakala-Zdeborova2024 p.124] 定理14．]" icon="false"}
+
+簡単のため，$n=1$ とする．このとき，$\beta:=\sigma^{-2}$ に関して，次の式が成り立つ：
+
+1. 自由エネルギー $F_1$ について，
+   $$
+   \pp{F_1}{\beta}=\frac{\E[\brac{X}^2]}{2}.
+   $$
+
+2. 相互情報量 $I(X,Y)$ について，
+
+   \begin{align*}
+       \pp{I(X,Y)}{\beta}&=\frac{\E[X^2]-\E[\brac{X}^2]}{2}\\
+       &=\frac{\MMSE}{2}
+   \end{align*}
+
+ただし，$\brac{X}:=\E[X|Y]$ と定めた．
+
+:::
+
+::: {.callout-note title="証明" icon="false" collapse="true"}
+
+\begin{align*}
+    \log\frac{p(y)}{q(y)}&=\frac{\displaystyle\frac{1}{\sqrt{2\pi\sigma^2}}\int_\R e^{-\frac{(x-y)^2}{2\sigma^2}}p(x)\,dx}{\frac{1}{\sqrt{2\pi\sigma^2}}e^{-\frac{y^2}{2\sigma^2}}}\\
+    &=\int_\R e^{-\frac{x^2-2xy}{2\sigma^2}}p(x)\,dx.
+\end{align*}
+
+この $p(y)dy$ に関する積分を $\beta$ で微分すれば良いのであるが，$p(y)$ 自体が $\sigma$ に依存し，そのまま計算したのでは大変煩雑になる．
+
+そこで，$y=\sigma z+x^*$ と変数変換をすることで，標準 Gauss 確率変数 $Z\sim\gamma_1$ と真値 $X^*$ は独立で，$\sigma$ も含まないから，次のように計算ができる：
+\begin{align*}
+    F_1(\beta)&=\int_\R\log\frac{p(y)}{q(y)}p(y)\,dy\\
+    &=\E\SQuare{\log\paren{\int_\R e^{-\frac{x^2-2xY}{2\sigma^2}}p(x)\,dx}}\\
+    &=\E\SQuare{\log\paren{\int_\R \exp\paren{-\frac{x^2}{2\sigma^2}+\frac{xZ}{\sigma}+\frac{xX^*}{\sigma^2}}p(x)\,dx}}\\
+    &=\E\SQuare{\log\paren{\int_\R \exp\paren{-\frac{x^2\beta}{2}+xZ\sqrt{\beta}+xX^*\beta}p(x)\,dx}}.
+\end{align*}
+
+こうして，最右辺の期待値に関する密度はもう $\beta$ に依存しないから，次のように微分が計算できる．ただし，
+$$
+\exp\paren{-\frac{x^2\beta}{2}+xZ\sqrt{\beta}+xX^*\beta}p(x)\,dx
+$$
+は $p(x|y)$ の定数倍，すなわち Gibbs 測度 $\frac{e^{-H(x,y)}}{Z(y)}dx$ の定数倍であることに注意して，これらに関する平均を引き続き $\brac{-}:=\E[-|Y]$ で表すこととすると，
+
+\begin{align*}
+    \pp{F_1(\beta)}{\beta}&=
+    \E\Square{\frac{\displaystyle\int_\R\Paren{-\frac{x^2}{2}+\frac{xZ}{2\sqrt{\beta}}+xX^*}e^{-\frac{x^2\beta}{2}+xZ\sqrt{\beta}+xX^*\beta}p(x)dx}{\displaystyle\int_\R\exp\paren{-\frac{x^2\beta}{2}+xZ\sqrt{\beta}+xX^*\beta}p(x)\,dx}}\\
+    &=-\frac{\E[\brac{X^2}]}{2}+\frac{1}{2\sqrt{\beta}}\E[\brac{X}Z]+\E[\brac{X}X^*].
+\end{align*}
+
+$\brac{X}$ が中に入っているのは，$\sigma[X^*,Z]$ に関する条件付き期待値を $\E$ 内で取ったためと捉えられる．
+
+まず，第二項は，Stein の補題 [-@sec-Steins-lemma] の系から，
+\begin{align*}
+    \frac{1}{2\sqrt{\beta}}\E[\brac{X}Z]&=\frac{1}{2\sqrt{\beta}}\sqrt{\beta}\Paren{\E[\brac{X^2}]-\E[\brac{X}^2]}\\
+    &=\frac{\E[\brac{X^2}]}{2}-\frac{\E[\brac{X}^2]}{2}
+\end{align*}
+
+第三項は，西森の対称性から，
+\begin{align*}
+    \E[\brac{X}X^*]=\E[\brac{X}^2].
+\end{align*}
+
+以上を併せると，
+$$
+\pp{F_1(\beta)}{\beta}=\frac{\E[\brac{X}^2]}{2}.
+$$
+
+1. の主張も，$n=1$ のときは
+$$
+I(X,Y)=\frac{\beta}{2}\int_\R x^2p(x)\,dx-F_1
+$$
+であったために従う：
+\begin{align*}
+    \pp{I(X,Y)}{\beta}&=\frac{\E[X^2]}{2}-\frac{\E[\brac{X}^2]}{2}\\
+    &=\frac{\MMSE}{2}.
+\end{align*}
+
+:::
+
+$\E[\brac{X}^2]$ は $q$ とも表され，スピングラスの **秩序パラメータ** ともいう．^[[@西森秀稔2005 p.123]なども参照．]
+
+$I$ の $\beta$ に関する二回微分を計算することより，$\beta$ に関する凸関数であることもわかる．
+
+### Stein の補題 {#sec-Steins-lemma}
+
+::: {.callout-tip title="命題 [@Stein1972]" icon="false"}
+
+可積分な確率変数 $X\in\L^1(\Om)$ について，次は同値：
+
+1. $X$ の分布は標準Gaussである：$X\sim\gamma_1$．
+2. 任意の $f\in C^1_b(\R)$ について，
+$$
+\E[f'(X)]=\E[Xf(X)]<\infty.
+$$
+
+:::
+
+::: {.callout-note title="証明" collapse="true" icon="false"}
+* (1)$\Rightarrow$(2)
+
+    $f,f'$ はいずれも有界としたから，
+    $$
+    \E[f'(X)],\E[f(X)]<\infty
+    $$
+    が成り立つ．
+
+    $\gamma_1$ の密度 $\phi$ は $\phi'(x)=-x\phi(x)$ を満たすことに注意すれば，部分積分により，
+    \begin{align*}
+        \E[f'(X)]&=-\int_\R f(x)\phi'(x)dx\\
+        &=\int_\R f(x)x\phi(x)dx=\E[f(X)X].
+    \end{align*}
+
+* (2)$\Rightarrow$(1)
+
+    $X$ は可積分としたから，特性関数 $\varphi(u):=\E[e^{iuX}]$ は少なくとも $C^1(\R)$-級で，その微分は $\phi(x):=e^{iux}$ に関する仮定 $\E[\phi'(X)]=\E[X\phi(X)]$ を通じて
+    \begin{align*}
+        \varphi'(u)&=i\E[Xe^{iuX}]=-u\E[e^{iuX}]\\
+        &=-u\varphi(u),\qquad u\in\R,
+    \end{align*}
+    と計算できる．
+    
+    この微分方程式は規格化条件 $\varphi(0)=1$ の下で一意な解 $\varphi(u)=e^{-\frac{u^2}{2}}$ を持つ．
+:::
+
+::: {.callout-tip title="系" icon="false"}
+
+$\brac{X}:=\E[X|Y]$ とこれと独立な $Z\sim\gamma_1$ に関して，次が成り立つ：
+
+\begin{align*}
+    \E[\brac{X}Z]&=\E\Square{\pp{\brac{X}}{Z}}\\
+    &=\sqrt{\beta}\Paren{\E[\brac{X^2}]-\E[\brac{X}^2]}
+\end{align*}
+
+:::
+
+::: {.callout-note title="証明" icon="false" collapse="true"}
+
+最初の等号
+$$
+\E[\brac{X}Z]=\E\Square{\pp{\brac{X}}{Z}}
+$$
+は Stein の補題による．
+
+続いて，
+$$
+\brac{X}=\int_\R xp(x|Y)\,dx
+$$
+は $Y=\sigma Z+X^*$ を通じてのみ $Z$ に依存するから，
+$$
+\pp{\brac{X}}{Z}=\pp{\brac{X}}{Y}\dd{Y}{Z}=\sigma\pp{\brac{X}}{Y}
+$$ {#eq-chain-rule}
+が成り立つ．あとは $\brac{X}=\E[X|Y]$ の $Y$ に関する微分を計算すれば良い．
+
+
+$$
+\pp{p(y|x)}{y}=-\frac{y-x}{\sigma^2}p(y|x).
+$$
+また，
+$$
+p(y)=\frac{1}{\sqrt{2\pi\sigma^2}}\int_\R e^{-\frac{(x-y)^2}{2\sigma^2}}p(x)\,dx
+$$
+であったから，
+\begin{align*}
+    p'(y)&=\frac{1}{\sqrt{2\pi\sigma^2}}\int_\R-\frac{y-x}{\sigma^2}e^{-\frac{(x-y)^2}{2\sigma^2}}p(x)\,dx\\
+    &=-\int_\R\frac{y-x}{\sigma^2}p(y|x)p(x)\,dx\\
+    &=-\int_\R\frac{y-x}{\sigma^2}p(x|y)p(y)\,dx\\
+    &=-\frac{y-\brac{X}}{\sigma^2}p(y).
+\end{align*}
+$$
+\therefore\quad\frac{p'(Y)}{p(Y)}=\frac{\brac{X}-Y}{\sigma^2}
+$$
+
+に注意すれば，次のように計算できる：
+
+\begin{align*}
+    \pp{\brac{X}}{Y}&=\pp{}{Y}\int_\R xp(x|Y)\,dx\\
+    &=\pp{}{Y}\int_\R x\frac{p(Y|x)p(x)}{p(Y)}\,dx\\
+    &=\int_\R x\pp{}{Y}\frac{p(Y|x)p(x)}{p(Y)}\,dx\\
+    &=\int_\R x\pp{p(Y|x)}{Y}\frac{p(x)}{p(Y)}\,dx\\
+    &\qquad+\int_\R x\paren{\pp{}{Y}\frac{1}{p(Y)}}p(Y|x)p(x)\,dx\\
+    &=-\int_\R x\frac{Y-x}{\sigma^2}p(x|Y)\,dx\\
+    &\qquad-\frac{p'(Y)}{p(Y)}\int_\R xp(x|Y)\,dx\\
+    &=-\frac{Y}{\sigma^2}\brac{X}+\frac{\brac{X^2}}{\sigma^2}\\
+    &\qquad-\brac{X}\frac{\brac{X}-Y}{\sigma^2}\\
+    &=\frac{1}{\sigma^2}\Paren{\brac{X^2}-\brac{X}^2}.
+\end{align*}
+
+最後，式 (\ref{eq-chain-rule}) より，
+\begin{align*}
+    \pp{\brac{X}}{Z}&=\sigma\pp{\brac{X}}{Y}\\
+    &=\sqrt{\beta}\Paren{\brac{X^2}-\brac{X}^2}.
+\end{align*}
+
+<!-- 
+\begin{align*}
+    \E\Square{\pp{\brac{X}}{Z}}&=\E\Square{\pp{}{Z}\E[X|Y=\sigma Z+x^*]}\\
+    &=\E\Square{\pp{}{Z}\int_\R xp(x|\sigma Z+x^*)\,dx}
+\end{align*}
+
+$p(x|y)$ は Boltzmann 分布である（第 [-@sec-identification] 節）から，次のように計算を進められる：
+
+\begin{align*}
+    &\quad\E\Square{\pp{}{Z}\int_\R xp(x|\sigma Z+x^*)\,dx}\\
+    &=\E\Square{\pp{}{Z}\int_\R\frac{xe^{-H(x,\sigma Z+x^*)}}{\cZ(\sigma Z+x^*)}\,dx}\\
+    &=\E\Square{\int_\R x\pp{}{Z}\frac{e^{-H(x,\sigma Z+x^*)}}{\cZ(\sigma Z+x^*)}\,dx}
+\end{align*}
+
+として計算し，結果が絶対可積分であったならば Fubini-Tonelli の定理により，最後の等号が正当化される．
+
+また，記号の混同を避けるため，分配関数は $\cZ$ で表した．$Z\sim\gamma_1$ であった．
+
+$$
+H(x,y)=\frac{1}{2\sigma^2}(x^2-2xy)-\log p(x)
+$$
+$$
+\therefore\quad\pp{H(x,y)}{y}=-\frac{x}{\sigma^2}
+$$
+
+より，
+
+\begin{align*}
+    &\quad\pp{}{Z}\frac{e^{-H(x,\sigma Z+x^*)}}{\cZ(\sigma Z+x^*)}\\
+    &=-\pp{H(x,\sigma Z+x^*)}{Z}\frac{e^{-H(x,\sigma Z+x^*)}}{\cZ(\sigma Z+x^*)}+\pp{}{Z}\paren{\frac{1}{\cZ(\sigma Z+x^*)}}e^{-H(x,\sigma Z+x^*)}\\
+    &=\frac{x}{\sigma^2}\sigma\frac{e^{-H(x,\sigma Z+x^*)}}{\cZ(\sigma Z+x^*)}-\frac{\cZ'(\sigma Z+x^*)}{\cZ(\sigma Z+x^*)}\sigma\frac{e^{-H(x,\sigma Z+x^*)}}{\cZ(\sigma Z+x^*)}
+\end{align*}
+
+さらに，$\cZ(y)=\frac{q(y)}{p(y)}$ であるが，
+$$
+\cZ'(y)=-\frac{1}{\sigma^2}\frac{yq(y)}{p(y)}-\frac{p'(y)q(y)}{p(y)^2}
+$$
+
+\begin{align*}
+    \frac{\cZ'(Y)}{\cZ(Y)}=-\frac{Y}{\sigma^2}-\frac{p'(Y)}{p(Y)}
+\end{align*}
+
+続いて
+$$
+p(y)=\frac{1}{\sqrt{2\pi\sigma^2}}\int_\R e^{-\frac{(x-y)^2}{2\sigma^2}}p(x)\,dx
+$$
+であったから，
+\begin{align*}
+    p'(y)&=\frac{1}{\sqrt{2\pi\sigma^2}}\int_\R-\frac{y-x}{\sigma^2}e^{-\frac{(x-y)^2}{2\sigma^2}}p(x)\,dx\\
+    &=-\int_\R\frac{y-x}{\sigma^2}p(y|x)p(x)\,dx\\
+    &=-\int_\R\frac{y-x}{\sigma^2}p(x|y)p(y)\,dx\\
+    &=-\frac{y-\brac{X}}{\sigma^2}p(y).
+\end{align*}
+$$
+\therefore\quad\frac{p'(Y)}{p(Y)}=\frac{\brac{X}-Y}{\sigma^2}
+$$
+\begin{align*}
+    \therefore\quad\frac{\cZ'(Y)}{\cZ(Y)}&=-\frac{Y}{\sigma^2}-\frac{p'(Y)}{p(Y)}=-\frac{\brac{X}}{\sigma^2}
+\end{align*}
+
+と計算できるから，
+
+\begin{align*}
+    &\quad\E\Square{\int_\R x\pp{}{Z}\frac{e^{-H(x,\sigma Z+x^*)}}{\cZ(\sigma Z+x^*)}\,dx}\\
+    &=\E\Square{\int_\R x\Paren{\frac{x}{\sigma^2}\sigma p(x|Y)-\frac{\cZ'(\sigma Z+x^*)}{\cZ(\sigma Z+x^*)}\sigma p(x|Y)}dx}\\
+    &=\E\Square{\int_\R\frac{x^2}{\sigma}p(x|Y)\,dx}+\E\Square{\int_\R x\sigma\frac{\brac{X}}{\sigma^2}p(x|Y)dx}\\
+    &=\sqrt{\beta}\E[\brac{X^2}]+\sqrt{\beta}\E[\brac{X}^2]
+\end{align*}
+-->
+
+:::
+
+## スパースベクトルの復号 {#sec-sparse-vector-denoising}
+
+スパースベクトルの信号推定問題を考える．ここまで，$x,x^*$ は $\R$ の点としてきたが，本節では，$\R^d,d=2^N$ の one-hot ベクトルであるとする．
+
+### 設定 {#sec-settings}
+
+真の信号 $x^*\in\R^d$ は，$d$ 次元の one-hot ベクトルであるとする．すなわち，次の集合 $\Delta_d$ の元であるとする：
+$$
+\Delta_d:=\Brace{x\in\bZ^d\mid\norm{x}_1=1}.
+$$
+
+加えて，$\Delta_d$ 上の一様分布に従うとする：$x^*\sim\rU(\Delta_d)$．
+
+これを分散 $\frac{\sigma^2}{N}$ を持った Gauss ノイズを通じて観測する：
+$$
+Y\sim\rN_d\paren{x^*,\frac{\sigma^2}{N}I_d}.
+$$
+
+事前分布を $p(x)$，$Y$ の分布を $p(y)$ とすると，Bayes の定理より，
+\begin{align*}
+    p(x|y)&=\frac{p(x)}{p(y)}\prod_{i=1}^d\frac{e^{-\frac{(y_i-x_i)^2}{2\sigma^2/N}}}{\sqrt{2\pi\sigma^2/N}}\\
+    &=\frac{\prod_{i=1}^d\phi(y_i;0,\sigma^2/N)}{p(y)}\\
+    &\qquad\times \frac{1}{2^N}\prod_{i=1}^d\exp\paren{-\frac{x_i^2-2x_iy_i}{2\sigma^2/N}}
+\end{align*}
+
+ただし，$\phi(-;\mu,\sigma):=\dd{\rN_1(\mu,\sigma)}{\ell_1}$ を正規密度とした．
+
+### スピングラス系との同一視
+
+この事後分布 $p(x|y)$ は，次の Hamiltonian $H$ に関する，逆温度 $\beta=\sigma^{-2}$ での Boltzmann 分布とみなせる：
+
+\begin{align*}
+    p(x|y)&=\frac{1}{\cZ}e^{-\beta H(x,y)}\\
+    H(x,y)&:=-N\sigma^2\log2\\
+    &\qquad-\frac{N}{2}\sum_{i,j=1}^dx_i^*x_j^*\sqrt{(1-2y_i)(1-2y_j)}
+\end{align*}
+
+::: {.callout-important title="注" collapse="true" icon="false"}
+
+この Hamiltonian は非物理的なものであり，planted ensemble とも呼ばれる．[@Murphy2023 p.843] での clamped という表現と同じニュアンスである．詳しくは次項参照：
+
+::: {#lst-Bayes2}
+:::
+
+また，$H$ の表示については，$x^*\in\Delta_d$ であるから，$i,j\in[d]$ と２つの和をとっているように見えるが，二つの添え字が一致している場合しか非零な値は取らず，結局
+$$
+H(x,y)=-\frac{N}{2}\sum_{j=1}^d(2y_j-1)x_j+N\sigma^2\log2
+$$
+であることに注意．
+
+:::
+
+なお，分配関数は
+$$
+\cZ:=\frac{1}{2^N}\sum_{i=1}^d\exp\paren{\frac{N}{2\sigma^2}(2y_i-1)},
+$$
+と表される．
+
+### 自由エネルギー密度の計算
+
+系が用意されたら，統計力学はまず，代表的な物理量の熱力学極限を計算する．特に自由エネルギー密度は，熱力学極限 $N\to\infty$ において自己平均性（確率論では集中性という性質）を示すことが期待される．
+
+自由エネルギー密度 $\Phi$ は，熱力学極限を通じて
+$$
+\Phi(\beta):=\lim_{N\to\infty}\frac{\E[\log\cZ]}{N}
+$$
+と定まる．
+
+I-MMSE 定理（第 [-@sec-I-MMSE] 節）はこの多次元の $X$ に関しても有効であり，
+$$
+\Phi_N(\beta):=\frac{\E[\log\cZ]}{N}
+$$
+に関して，
+$$
+\pp{\Phi_N(\beta)}{\beta}=\frac{\E\SQuare{\abs{\brac{X}}^2}}{2}
+$$
+が成り立つ．
+
+::: {.callout-note title="証明" icon="false" collapse="true"}
+
+まず有限の $N\in\N^+$ で計算する．
+
+$$
+\pp{\Phi_N(\beta)}{\beta}=\frac{1}{N}\E\Square{\frac{1}{\cZ}\pp{\cZ}{\beta}}
+$$
+の右辺を求めれば良い．
+
+$$
+Y_i=X_i^*+\frac{\sigma}{\sqrt{N}}Z_i
+$$
+であり，one-hot ベクトル $x\in\Delta_d$ については
+$$
+x_j=x_j^2,\quad\abs{x}^2=1
+$$
+でもあることに注意すれば，
+
+\begin{align*}
+    \cZ&=\sum_{i=1}^de^{-H(x^{(i)},Y)}\\
+    &=\frac{1}{2^N}\sum_{i=1}^d\exp\paren{-\frac{N\beta}{2}\abs{x^{(i)}}^2+N\beta(Y|x^{(i)})}\\
+    &=\frac{1}{2^N}\sum_{i=1}^d\exp\paren{-\frac{N\beta}{2}\abs{x^{(i)}}^2+N(X^*|x^{(i)})\beta+(Z|x^{(i)})\sqrt{N\beta}}
+\end{align*}
+$$
+\pp{\cZ}{\beta}=\sum_{i}^d\Paren{-\frac{N}{2}\abs{x^{(i)}}^2+N(X^*|x^{(i)})+\frac{\sqrt{N}}{2\sqrt{\beta}}(Z|x^{(i)})}e^{-H(x^{(i)},Y)}
+$$
+$$
+\frac{1}{\cZ}\pp{\cZ}{\beta}=-\frac{N}{2}\Brac{\abs{X}^2}+N\BRac{(X^*|X)}+\frac{\sqrt{N}}{2\sqrt{\beta}}\BRac{(Z|X)}
+$$
+$$
+\frac{1}{N}\E\Square{\frac{1}{\cZ}\pp{\cZ}{\beta}}=\E\Square{\Brac{-\frac{\brac{\abs{X}^2}}{2}+\BRac{(X^*|X)}+\frac{\BRac{(Z|X)}}{2\sqrt{N\beta}}}}
+$$
+これは１次元の場合の計算（第 [-@sec-I-MMSE] 節）と同様に，
+$$
+\pp{\Phi_N(\beta)}{\beta}=\frac{\E[\abs{\brac{X}}^2]}{2}
+$$
+と計算できる．
+
+:::
+
+よって，$N\to\infty$ の極限でも右辺が定数に収束し（右辺は $2^N$ 項和を含む），この種の関係式が成り立ち続けるならば，$\Phi$ は $\beta$ の一次関数の形であるはずである．実際，次が示せる：
+
+::: {.callout-tip title="命題^[[@Krzakala-Zdeborova2024 p.125] 定理15，[@樺島-杉浦2008 p.14] なども参照．証明は [@Krzakala-Zdeborova2024 p.133] 7.B 節 を参考にした．]" icon="false"}
+$\Delta:=\sigma^2$ の関数として，自由エネルギー密度 $\Phi$ は次で定まる関数 $f:\R^+\to\R_+$ に一致する：
+$$
+f(\Delta):=
+\begin{cases}
+\frac{1}{2\Delta}-\log 2&\Delta\le\Delta_c,\\
+0&\Delta\ge\Delta_c.
+\end{cases}
+$$
+$$
+\Delta_c:=\frac{1}{2\log 2}
+$$
+:::
+
+::: {.callout-note title="証明" icon="false" collapse="true"}
+
+次節 [-@sec-bounds-on-Phi] では $\Phi_N$ を $f$ によって上下から評価することで，数学的に厳密な証明を与える．ここでは，本ベイズモデルをランダムエネルギーモデルとみなし，レプリカ法によって計算した場合の証明の概略を付す．
+
+$n$ 個のレプリカを複製した際の，それぞれの配置 $(i_1,\cdots,i_n)\in[d]^n$ について足し合わせることで，$Z^n$ の disorder average を取る．
+
+最終的に次の表示を得る：
+$$
+e^{nN\paren{\log 2+\frac{\beta}{2}}}\approx\int dQdM\,e^{Ns(Q,M)+N\beta\paren{\sum_{a=1}^nM_a+\frac{1}{2}\sum_{a,b=1}^nQ_{a,b}}}
+$$
+$$
+=:\int dQdM\,e^{Ng(\Delta,Q,M)}.
+$$ {#eq-Laplace}
+ただし，$M_a:=\delta_{i_a,1}\in2$ は磁化のベクトル，$Q_{ab}:=\delta_{i_a,i_b}$ は overlap matrix と呼ばれる．
+
+積分はこの $M_a,Q_{ab}$ の全体について実行され，同じ $M_a,Q_{ab}$ の値を取る配置の数を
+$$
+\#(Q,M)=:e^{Ns(Q,M)}
+$$
+と表した．
+
+$N\to\infty$ の極限では，式 ([-@eq-Laplace]) に対して Laplace 近似を実行すれば良い．
+
+従って，$Q,M$ の構造のうち，特に支配的なものの特定に成功すれば，解が求まることになる．
+
+最初の仮定として，レプリカ $i_1,\cdots,i_d$ は交換可能で見分けがつかないはずだろう，という replica symmetric ansatz が考えられる．
+
+このレプリカ対称性を仮定すると，次の３通りまでシナリオが絞られる：
+
+1. 任意のレプリカは同一の状態にある：$i_a\equiv i\in[d]$．だが，正しいレプリカではない $i\ne1$．
+
+    このとき，$Q_{ab}\equiv 1,M_a\equiv0$ となり，$s(Q,M)=\log2$，かつ $g(\beta,Q)=\log2+n^2/\Delta$．
+
+    これは $N\to\infty$ の極限で $n$ に関して線型ではなく，物理的な解が得られるとは思えず，レプリカ法も解析接続に失敗する．
+
+2. 任意のレプリカは全て正しい状態にある：$i_a\equiv1$．
+
+    $Q_{ab}=M_a\equiv1$ となり，$s(Q,M)=0,g(\beta,Q)=n/\Delta+n^2/2\Delta$．
+
+3. レプリカ内に少なくとも２つの違う状態がある：
+
+    このとき，$g(\beta,Q)=n/2\Delta+n\log2$．
+
+２と３の場合から，次の２つが解の候補として回収できた：
+$$
+\E[Z^n]=e^{-nN\paren{\log2-\frac{\beta}{2}}},
+$$
+$$
+\E[Z^n]=0.
+$$
+
+この２つは，次節 [-@sec-bounds-on-Phi] から導かれる厳密な結果に一致する．
+
+最後，自由エネルギーの $\Delta$ に関する凸性と解析性から，結論を得る．
+
+:::
+
+### 自由エネルギーの上下評価 {#sec-bounds-on-Phi}
+
+レプリカ法を回避し，数学的に厳密な証明を与えるには，次のように上下から評価することになる．
+
+::: {.callout-tip title="補題（下界）^[[@Krzakala-Zdeborova2024 p.125]補題８．]" icon="false"}
+$$
+\Phi_N(\Delta)\ge f(\Delta)
+$$
+:::
+
+::: {.callout-note title="証明" icon="false" collapse="true"}
+
+一般に下からの評価は，$Z_i$ に関する項をまとめて無視して良いために，簡単である．
+
+$$
+Y_i=X_i^*+\frac{\sigma}{\sqrt{N}}Z_i,
+$$
+$$
+Z_i\iidsim\rN_1(0,1),
+$$
+
+であることから，$i^*$ を $X^*_{i^*}=1$ を満たす添字 $i^*\in[d]$ とすると，
+
+\begin{align*}
+    \cZ&=\frac{1}{2^N}\sum_{i=1}^d\exp\paren{\frac{NY_i}{\sigma^2}-\frac{N}{2\sigma^2}}\\
+    &=\frac{1}{2^N}\sum_{i=1}^d\exp\paren{\frac{NX^*_i}{\sigma^2}+\frac{\sqrt{N}}{\sigma}Z_i-\frac{N}{2\sigma^2}}\\
+    &\ge\frac{1}{2^N}\exp\paren{\frac{N}{\sigma^2}+\frac{\sqrt{N}}{\sigma}Z_{i^*}-\frac{N}{2\sigma^2}}\\
+    &=\frac{1}{2^N}\exp\paren{\frac{N}{2\sigma^2}+\frac{\sqrt{N}}{\sigma}Z_{i^*}}
+\end{align*}
+
+と評価できる．
+
+$$
+\log\cZ\ge\frac{N}{2\sigma^2}+\frac{\sqrt{N}}{\sigma}Z_{i^*}-N\log 2.
+$$
+\begin{align*}
+    \Phi_N(\Delta)&=\frac{\E[\log\cZ]}{N}\\
+    &\ge\frac{1}{N}\paren{\frac{N}{2\sigma^2}-N\log 2}\\
+    &=\frac{1}{2\Delta}-\log2.
+\end{align*}
+
+これより，低温領域に於ては，
+$$
+\Phi_N\ge f\;\on(0,\Delta_c)
+$$
+が確認できた．
+
+続いて，
+\begin{align*}
+    \pp{\Phi_N(\Delta)}{\Delta}&=\pp{\Phi_N(\Delta)}{\beta}\dd{\beta}{\Delta}\\
+    &=\frac{\E[\abs{\brac{X}}^2]}{2}\paren{-\frac{1}{\Delta^2}}\le0
+\end{align*}
+であることと，
+$$
+\lim_{\Delta\to\infty}\Phi_N(\Delta)=0
+$$
+であることから，$\cointerval{\Delta_c,\infty}$ 上においても非負であることがわかる．
+
+以上より，
+$$
+\Phi_N\ge f\;\on\R_+.
+$$
+
+:::
+
+::: {.callout-tip title="補題（上界）^[[@Krzakala-Zdeborova2024 p.126]補題９．]" icon="false"}
+$$
+\Phi_N(\Delta)\le f(\Delta)+o(1)\quad(N\to\infty)
+$$
+:::
+
+::: {.callout-note title="証明" icon="false" collapse="true"}
+
+$\Phi_N$ の上界は，Boltzmann 分布 $p(x|y)$ に関する期待値に対して，Jensen の不等式を用いることで導かれる．このような不等式は annealed bound とも呼ばれる．
+
+真値 $x^*$ とノイズ $z$ が確定している（従って，$x^*_{i^*}=1$ を満たす $i^*\in[d]$ も確定している）とすると，
+\begin{align*}
+    \cZ&=\frac{1}{2^N}\sum_{i=1}^d\exp\paren{-\frac{N\beta}{2}+Nx_i^*\beta+z_i\sqrt{N\beta}}\\
+    &=\frac{1}{2^N}\paren{\exp\paren{\frac{N\beta}{2}+z_{i^*}\sqrt{N\beta}}+\sum_{i\ne i^*}\exp\paren{-\frac{N\beta}{2}+z_i\sqrt{N\beta}}}
+\end{align*}
+$$
+\log\cZ=\log\paren{\exp\paren{\frac{N\beta}{2}+z_{i^*}\sqrt{N\beta}-N\log2}+\sum_{i\ne i^*}\frac{1}{2^N}\exp\paren{-\frac{N\beta}{2}*Z_i\sqrt{N\beta}}}
+$$
+と計算できる．凹関数 $\log$ に対する Jensen の不等式より，
+\begin{align*}
+    \E[\log\cZ]&\le\E\SQuare{\log\Paren{\exp\Paren{\frac{N\beta}{2}+Z_{i^*}\sqrt{N\beta}-N\log2}\\
+    &\qqquad\qquad+\sum_{i\ne i^*}\E_{Z_{-i^*}}\SQuare{\frac{1}{2^N}\exp\Paren{-\frac{N\beta}{2}+Z_i\sqrt{N\beta}}}}}\\
+    &=\E\Square{\log\paren{\exp\paren{\frac{N\beta}{2}+Z_{i^*}\sqrt{N\beta}-N\log2}+\frac{2^{N-1}}{2^N}}}\\
+    &\le\E\Square{\log\paren{\exp\paren{\frac{N\beta}{2}+Z_{i^*}\sqrt{N\beta}-N\log2}+1}}\\
+    &=\E\Square{\log\Paren{e^{N\paren{\frac{\beta}{2}-\log2}}e^{Z_{i^*}\sqrt{N\beta}}+1}}.
+\end{align*}
+
+最初の等号にて，$\xi\sim\rN(\mu,\sigma^2)$ の積率母関数が
+$$
+\E[e^{t\xi}]=\exp\paren{\mu t+\frac{\sigma^2t^2}{2}}
+$$
+で表せることを用いた．
+
+この $Z_{i^*}$ という確率変数は複雑に定まっており，これを直接議論することは後回しにする．
+
+本補題の主張は，純粋に関数
+$$
+g(z):=\exp\paren{N\paren{\frac{\beta}{2}-\log2}+z\sqrt{N\beta}}+1
+$$
+の性質を考察するだけで従う．この関数 $g$ を用いると，
+\begin{align*}
+    \Phi_N(\beta)&=\frac{\E[\log\cZ]}{N}\\
+    &\le\frac{1}{N}\E\SQuare{\log(g(Z_{i^*}))}
+\end{align*}
+と表せる．$g$ も $\log g$ も凸関数であるから，
+\begin{align*}
+    \log g(\abs{z})&\le\log g(0)+\abs{z}\dd{}{z}\log g(\abs{z})\\
+    &=\log g(0)+\frac{g'(\abs{z})}{g(\abs{z})}\\
+    &\le\log g(0)+\abs{z}\sqrt{N\beta}\\
+    &=\log\Paren{e^{N\paren{\frac{\beta}{2}-\log2}}+1}+\abs{z}\sqrt{N\beta}.
+\end{align*}
+
+これより，
+\begin{align*}
+    \Phi_N(\beta)&\le\frac{1}{N}\E\SQuare{\log(g(\abs{Z_{i^*}}))}\\
+    &\le\frac{1}{N}\log\Paren{e^{N\paren{\frac{\beta}{2}-\log2}}+1}+\sqrt{\frac{\beta}{N}}\E[\abs{Z_{i^*}}].
+\end{align*}
+
+よって，$Z_{i^*}$ が可積分であることさえ認めれば，$N\to\infty$ のとき，
+$$
+\Delta\ge\Delta_c\quad\Leftrightarrow\quad\frac{\beta}{2}\le\log2
+$$
+のとき，$\log\Paren{e^{N\paren{\frac{\beta}{2}-\log2}}+1}\ge0$ であり，そうでない場合は
+$$
+\log(1+e^x)\le x\quad x\in\R_+
+$$
+より，
+$$
+\Phi_N(\Delta)\le\frac{\beta}{2}-\log2+o(1)\quad(N\to\infty)
+$$
+を得る．
+
+:::
+
+### 解釈
+
+$N\to\infty$ の極限において，高温領域 $\Delta>\Delta_c$ において，最小自乗誤差（MMSE）は $1$ であり，何をどうしても復号することはできない．Gauss ノイズ $\Delta=\sigma^2$ が大きすぎるのである．
+
+一方で，低温領域 $\Delta<\Delta_c$ において，$\partial_\beta f=\frac{1}{2}$ であり，従って MMSE は $0$ になる．よって完全な誤りのない復号が可能であるはずである．
+
+::: {.callout-important appearance="simple" icon="false"}
+設定（第 [-@sec-settings] 節）が与えられたならば，立ち所に，$\Delta$ が大きいほど復号が難しいことは予想がつく．しかし，ある閾値 $\Delta_c$ に依存して，少なくとも $N\to\infty$ の極限では，
+
+* ２つの領域で全く異なる振る舞いをすること
+* ２つの振る舞いのみに分類される（ある一定以上の確率で復号が可能である，などの中間状態がない）こと
+
+は驚きである．
+:::
+
+実は，高温領域 $\Delta>\Delta_c$ では，自由エネルギー $F_N$ が $0$ に指数収束する．$F_N$ とは，完全な Gauss ノイズ
+$$
+q(y)dy:=\rN_d\Paren{0,\frac{\Delta}{N}I_d}
+$$
+と $p(y)$ との KL 距離距離であったから，メッセージ $x^*$ を完全な雑音と見分けることが加速度的に難しくなっていくのである．
+
+### 自由エネルギーのさらに鋭い評価
+
+::: {.callout-tip title="命題（KL 乖離度は指数収束する）^[[@Krzakala-Zdeborova2024 p.132]補題10．]" icon="false"}
+
+高温領域 $\Delta>\Delta_c$ において，ある $C>0$ が存在して，任意の $N\in\N^+$ について次が成り立つ：
+
+\begin{align*}
+    F_N(\Delta)=\KL\Paren{p(y)\,\bigg|\,q(y)}\le e^{-CN}
+\end{align*}
+
+ただし，$p$ は観測信号 $Y\sim\rN_d\paren{X^*,\frac{\Delta}{N}I_d}$ の密度，$q$ は $\rN_d\paren{0,\frac{\Delta}{N}I_d}$ の密度とした．
+
+:::
+
+::: {.callout-note title="証明" icon="false" collapse="true"}
+
+第 [-@sec-bounds-on-Phi] 節で示した $\Phi_N$ の上界評価では，
+\begin{align*}
+    \Phi_N(\beta)&=\frac{\E[\log\cZ]}{N}\\
+    &\le\frac{1}{N}\E\Square{\log\paren{\exp\paren{N\paren{\frac{\beta}{2}-\log2}+Z_i^*\sqrt{N\beta}}+1}}
+\end{align*}
+を得て，$Z_i^*$ の評価を回避したのであった．
+
+これに正面から取り組むことで，高温領域 $\Delta>\Delta_c$ での $\Phi_N$ の指数収束を示すことができる．
+
+高温領域 $\Delta>\Delta_c$ では，
+$$
+f:=-\frac{\beta}{2}+\log2>0
+$$
+が成り立つ．
+
+$Z_{i^*}$ は，まず $X^*$ によって条件付ければ $Z_{i^*}|X^*\sim\rN(0,1)$ であるから，
+\begin{align*}
+    N\Phi_N(\beta)&\le\E\Square{\log\Paren{e^{-fN+Z_{i^*}\sqrt{N\beta}}+1}}\\
+    &=\int_\R\frac{e^{-\frac{z^2}{2}}}{\sqrt{2\pi}}\log\Paren{e^{-fN+z\sqrt{N\beta}}+1}\,dz\\
+    &=\paren{\int^{R}_{-\infty}+\int_{R}^\infty}\frac{e^{-\frac{z^2}{2}}}{\sqrt{2\pi}}\log\Paren{e^{-fN+z\sqrt{N\beta}}+1}\,dz
+\end{align*}
+と分解すると，まず $(-\infty,R)$ 上の積分は $N\to\infty$ に関して指数収束する．
+
+実際，$R>0$ に対して $N\in\N^+$ を十分大きく取ることで，ある $\ep>0$ が存在して
+$$
+-fN+z\sqrt{N\beta}\le-\ep fN
+$$
+を満たすようにできるから，
+
+\begin{align*}
+    &\quad\int^{R}_{-\infty}\frac{e^{-\frac{z^2}{2}}}{\sqrt{2\pi}}\log\Paren{e^{-fN+z\sqrt{N\beta}}+1}\,dz\\
+    &<\int_\R\frac{e^{-\frac{z^2}{2}}}{\sqrt{2\pi}}\log\Paren{e^{-\ep fN}+1}\,dz\\
+    &=\log\paren{1+e^{-\ep fN}}\le e^{-\ep fN}.
+\end{align*}
+最後の不等式は
+$$
+\log(1+x)\le x\quad x\in\R
+$$
+による．
+
+従って，あとは $(R,\infty)$ 上の積分が指数収束することを示せば良いが，再び $\log(1+x)\le x$ に注意して
+\begin{align*}
+    &\quad\int^\infty_\R\frac{e^{-\frac{z^2}{2}}}{\sqrt{2\pi}}\log\paren{e^{-fN+z\sqrt{N\beta}}+1}\,dz\\
+    &\le\int^\infty_\R\frac{1}{\sqrt{2\pi}}e^{-fN+z\sqrt{N\beta}-\frac{z^2}{2}}\,dz\\
+    &=e^{\frac{N\beta}{2}-fN}\int^\infty_\R\frac{1}{\sqrt{2\pi}}e^{-\frac{(z-\sqrt{N\beta})^2}{2}}\,dz\\
+    &=e^{\frac{N\beta}{2}-fN}\P\SQuare{Z>R-\sqrt{N\beta}}
+\end{align*}
+と評価できるから，あとは $Z\sim\gamma_1$ の尾部確率が指数収束するかどうか（正確には劣 Gauss 性を持つかどうか）の問題に帰着する．
+
+実はこれは yes である．中心化された確率変数の積率母関数が，ある $\sigma>0$ に関して
+$$
+\E[e^{\lambda\xi}]\le e^{\frac{\lambda^2\sigma^2}{2}}\quad\lambda\in\R
+$$
+を満たすことは，ある $\kappa>0$ が存在して
+$$
+\P[\abs{\xi}\ge t]\le 2e^{-\frac{t^2}{2\kappa^2}}
+$$
+を満たすことに同値になる．特に，$\Rightarrow$ 方向には $\kappa=\sigma$ ととれる．^[[@Vershynin18-HighDimensional p.25]命題2.5.2など．] $\Phi_N$ の上界評価（第 [-@sec-bounds-on-Phi] 節）で触れたように，（中心化された）Gauss 確率変数はこれを満たす．
+
+よって，
+\begin{align*}
+    &\quad e^{\frac{N\beta}{2}-fN}\P\SQuare{Z>R-\sqrt{N\beta}}\\
+    &\le e^{\frac{N\beta}{2}-fN}e^{-\frac{(R-\sqrt{N\beta})^2}{2}}\\
+    &=e^{\frac{N\beta}{2}-fN}e^{-\frac{R^2}{2}+\sqrt{N\beta}R-\frac{N\beta}{2}}\\
+    &=\exp\paren{-\frac{R^2}{2}+\sqrt{N\beta}R-Nf}.
+\end{align*}
+
+この最右辺，ある定数 $C>0$ が存在して，$e^{-CN}$ で抑えられる．
+
+
+
+::: {.footnote-size}
+あるいは，任意の $N\in\N^+$ に対して
+$$
+R:=\sqrt{\frac{N}{\beta}}f-\delta\quad\delta>0
+$$
+と取ることで，$(-\infty,R),(R,\infty)$ 上の積分のそれぞれについて，同様の評価を得る．
+:::
+
+
+以上より，
+\begin{align*}
+    F_N(\Delta)&=N\Phi_N\\
+    &\le e^{-KN}.
+\end{align*}
+
+
+:::
+
+::: {.callout-tip title="命題（劣 Gauss 確率変数の特徴付け）^[[@Vershynin18-HighDimensional p.25]命題2.5.2．]" icon="false"}
+$X\in L(\Om)$ を確率変数とする．このとき，次の４条件は同値で，さらに $\{K_1,\cdots,K_5\}\subset\R^+$ はある $C\in\R$ が存在して，$\forall_{i,j\in[5]}\;K_j\le CK_i$ を満たすように取れる．
+
+1. 尾部確率の評価：ある $K_1>0$ が存在して，^[この定数2は，1よりも真に大きい定数ならばなんでも良い．[@Vershynin18-HighDimensional p.27]注2.5.3 も参照．]
+    $$
+    \rP[\abs{X}\ge t]\le 2e^{-\frac{t^2}{K_1^2}},\qquad t\ge0.
+    $$
+2. $L^p$-ノルムの評価：ある $K_2>0$ が存在して，
+    $$
+    \norm{X}_{L^p}\le K_2\sqrt{p},\qquad p\ge1.
+    $$
+3. $X^2$ の積率母関数の $0$ の近傍での評価：ある $K_3>0$ が存在して，
+    $$
+    \abs{\lambda}\le\frac{1}{K_3}\quad\Rightarrow\quad \rE[e^{\lambda^2 X^2}]\le e^{K_3^2\lambda^2}.
+    $$
+4. $X^2$ の積率母関数のある1点での値：ある $K_4>0$ が存在して，
+    $$
+    \E\Square{e^{\frac{X^2}{K_4^2}}}\le2.
+    $$
+5. さらに，$X$ が中心化されている場合，次とも同値：ある $K_5>0$ が存在して，
+    $$
+    \E[e^{\lambda X}]\le e^{K^2_5\lambda^2},\qquad\lambda\in\R.
+    $$
+
+以上の同値な条件を満たす確率変数 $X$ を **劣 Gauss** (sub-Gaussian) という．
+
+:::
+
+### まとめ
+
+大変単純化された設定 toy model であったが，比例的高次元極限 $N\to\infty$ において，厳密に示せる相転移を示す模型である．
+
+すなわち，ただ一つの非零成分 $1$ に対して，ノイズの分散 $\sigma^2$ が $(2\log2)^{-1}$ より大きいかどうかで，これが復号可能かどうかが決まる．
+
+この $2\log2$ という値は [@Donoho-Johnstone1994] が universal threshold と呼ぶ値の例であり，ランダムエネルギーモデルのスピングラス相転移境界と対応する．^[[@Krzakala+2015 p.8] また p.16 も参照すべし．]
+
+一般のモデルでは，この臨界温度の値は不明である上に，$\Delta>\Delta_c$ の高温領域での効率的な推定法が見つかっていない場合も多い．
+
+このような，高次元統計推測の問題においては，統計物理学，特にスピングラス理論の知見が活発に応用されて，漸近極限における相図の解明，統計計算手法の開発が目指されている．
+
+![Schematic representation of a typical high-dimensional inference problem from [@Zdeborova-Krzakala2016 p.466]](scheme.jpeg)
+
+::: {#lst-Bayes22}
+:::
+
+## 終わりに {.appendix}
+
+第 [-@sec-sparse-vector-denoising] 節において，統計力学の知見は，レプリカ法などの計算手法を通じて，$N\to\infty$ における漸近極限として，「大規模な確率分布から平均値を計算するための"ツールボックス"」[@樺島祥介2003] として働いている．
+
+> 大自由度系では，次元に関して計算量が指数約に爆発してしまう．平衡統計力学の歴史はこの問題との戦いの歴史である，と言っても過言ではない．[@樺島-杉浦2008 p.22]
+

@@ -1,0 +1,181 @@
+---
+title: "粒子フィルターを用いたサンプリング | About SMC Samplers"
+subtitle: テンパリングを通じたもう一つの万能サンプラー
+author: "司馬博文"
+date: 12/14/2023
+date-modified: 8/5/2024
+categories: [Particles, MCMC, Survey]
+image: SMCSamplers_LowResolution.jpg
+bibliography: 
+    - ../../assets/2023.bib
+    - ../../assets/2024.bib
+    - ../../assets/2025.bib
+csl: ../../assets/apalike.csl
+abstract-title: 概要
+abstract: 粒子フィルターは 30 年前に「万能」非線型フィルタリング手法として開発されたが，それは粒子系を輸送するメカニズムとしての万能性も意味するのであり，汎用サンプラーとしても「万能」であるのかもしれないのである．近年，最適化や最適輸送の理論と結びつき，その真の力がますます明らかになりつつある．本稿では現在までのサンプラーとしての SMC 手法に対する理解をまとめる．
+---
+
+# テンパリングの歴史
+
+{{< include ../../assets/_preamble.qmd >}}
+
+SMC の文脈で，目標の分布 $\pi_p\in\cP(E)$ が複雑であるとき，これに至る $\cP(E)$ 上の道
+$$
+[p]\ni n\mapsto\pi_n\in\cP(E)
+$$
+を通じて，より簡単な分布 $\pi_1,\pi_2,\cdots$ から逐次的にサンプリングをする，というアイデアを **調温 (tempering)** という（[粒子フィルターの稿](../2023/Surveys/ParticleFilter.qmd#sec-SMC-Samplers) も参照）．
+
+この tempering という考え方は本質的に逐次的な発想を持っているが，元々は SMC の文脈とは全く独立に，MCMC を多峰性を持つ複雑な分布に対しても使えるように拡張する研究で提案された．これらの手法が自然と SMC へと接続する様子を population Monte Carlo [@Iba2001], [@Jasra+2007] というキーワードで理解されている．
+
+まずはその歴史を概観する．いずれも，目標分布 $\pi_p$ が多峰性をもち，MCMC がうまく峰の間を遷移できずに正しいサンプリングができない（収束が遅くなる）問題を解決する文脈の中で捉えられる．
+
+## 模擬アニーリング [@Kirkpartick+1983] {#sec-SA}
+
+これは MCMC とは関係がなく，もはやシミュレーション法でさえなく最適化手法であるが，「調温」の考え方を一気にポピュラーにした手法であった．^[この前にも，Umbrella sampling [@Torrie-Valleau1977] が本質的には密度の調温のアイデアを用いていた．[@Liu2004 pp.206-] Section 10.1 も参照．] 汎用最適化手法として，半導体製造を通じて，電子工学・コンピュータ産業にも大きな影響を与えた手法である．
+
+そもそも **焼きなまし** (annealing) とは，物性物理の用語であり，鉄などの固体を極めて高音にして溶解させたのちに徐々に冷却することで，基底状態の構造を得るのに使われる技術であった．^[分子動力学 (molecular dynamics) などの文脈では Metropolis 法はちょうど分子運動のシミュレーションになっていることを踏まえれば，これを simulated annealing と呼ぶのは極めて鮮やかなアナロジーとなっている．焼きなまし法自体も，シミュレーション可能になったのである．]
+
+分布列を $\pi_n\propt e^{-\frac{h(x)}{T_n}}\,dx$
+$$
+T_1>T_2>\cdots>T_n\searrow 0
+$$
+と構成することで，
+$$
+\pi_n\xrightarrow{n\to\infty}1_{\argmin h}(x)\,dx
+$$
+であることを利用して，関数 $h$ の最小値を見つけることができる．^[[@Geman-Geman1984] によると，各 $\pi_n$ における MCMC move の回数を $N_n$ とした場合，$O(\log(N_1+\cdots+N_n))$ のオーダーで $T_n$ を（十分遅く）変化させれば，この手法はほとんど確実に $\argmin h$ 内に収束する．[@Liu2004 pp.209-] 10.2 節も参照．]
+
+## 拡張アンサンブル法 {#sec-population}
+
+MCMC を複数同時に実行する手法を **拡張アンサンブル法** という [@Iba2001b]．これは正準集団などの物理的根拠のあるアンサンブルを用いるのではなく，人工のアンサンブルを導入してサンプリング効率を向上させると捉えられるために呼ぶ．^[[@岡本祐幸2010], [@Iba2001b] など．]
+
+multilevel sampling とも呼ばれる．^[[@Liu2004 pp.205-] Chapter 10. Multilevel Sampling and Optimization Methods も参照．]
+
+一方で，次節 [-@sec-IPM] で扱う相関粒子法も含めて，複数のサンプルを用いる手法はとして population-based method とも呼ばれる [@Iba2001], [@Jasra+2007]．
+
+### 傘サンプル法 [@Torrie-Valleau1977] {#sec-umbrella-sampling}
+
+[@Torrie-Valleau1977] では系のポテンシャルに傘ポテンシャルと呼ばれる追加項を足すことで，本来なら到達できない状態からもサンプリングすることを可能にするアイデアであり，拡張アンサンブル法の最初の萌芽と捉えられる．
+
+<!--
+[@Torrie-Valleau1977] では自由エネルギーを計算するにあたり，相空間上に定義された積分路上の種々のアンサンブル平均を取る必要があった．
+-->
+
+この傘ポテンシャルとして，上述の意味でのテンパリング分布をとることも提案されており，後述の種々のテンパリング法の先駆けともみなせるのである．^[[@Liu2004 p.207] も参照．]
+
+### MC^3^ / 並行テンパリング / 交換モンテカルロ [@Geyer1991], [@Hukushima-Nemoto1996]
+
+積空間 $\otimes_{n=1}^pE$ 上で $\pi_1\otimes\cdots\otimes\pi_p$ を目標分布として MCMC を実行することを考えるのが **MC^3^** (Metropolis-Coupled MCMC) [@Geyer1991] である．
+
+時折，不変分布を変えないような Metropolis 核による提案に従って，MCMC 鎖の位置を交換することで収束を加速する．
+
+この手法は **parallel tempering**^[[@Chopin+2023], [@Liu2004 p.4] でも [@Geyer1991] を引用して PT と呼んでいる．一方で物理学の分野では [@Hukushima-Nemoto1996] の exchange Monte Carlo や [@Swendsen-Wang1986] などの文献もある．前者は [@Liu2004 p.4] が "is reminiscent of _parallel tempering_ [@Geyer1991]" と指摘しており，後者は [@Bouchard-Cote+2012] などが引用している．] または exchange Monte Carlo [@Hukushima-Nemoto1996] という名前による独立な提案に伴って **交換モンテカルロ** または [**レプリカ交換法**](https://ja.wikipedia.org/wiki/%E3%83%AC%E3%83%97%E3%83%AA%E3%82%AB%E4%BA%A4%E6%8F%9B%E6%B3%95)，^[[最終講義 スピングラスと計算物性物理](https://ocw.u-tokyo.ac.jp/lecture_files/issp_02/1/notes/ja/takayama-lecture.pdf) p.34 も参照．温度の違う熱浴につけたレプリカをシミュレートして，時々交換する，という見方ができるためにこう呼ぶ．] さらには **population-based MCMC**^[[@Jasra+2007] は [@Geyer1991] を指して population-based MCMC と呼んでおり，SMC も含めて population-based simulation と呼んでいる．population-based という言葉自体は [@Iba2001] からとったという．"we define a population-based simulation method as one which, instead of sampling a single (independent/dependent) sample, generates a collection of samples in parallel" と定義しており，大きく MCMC によるものと逐次重点サンプリングベースのものの２流儀あるとしている．[@Liu2004 pp.225-] 第11章なども参照．] とも呼ばれる．
+
+> 特に，その分子動力学法版（REMD）[@Sugita-Okamoto1999] が開発されてからは，分子シミュレーションの分野に広く受け入れられ，AMBER, CHARMM, GROMACS, NAMD などの汎用プログラムにも REMD が組み込まれた．[@岡本祐幸2010]
+
+マルチカノニカル法 [-@sec-MUCA] や模擬テンパリング [-@sec-ST] では荷重を決定するために試行が必要であるが，並行テンパリングでは荷重は Boltzmann 因子であるため，このような予備試行は必要ない．^[[@岡本祐幸2010] など．]
+
+しかしながら，全てのテンパリング手法に共通するように，交換の棄却率が高まりすぎないようにするためには隣り合う $\pi_n,\pi_{n+1}$ を十分近く取る必要があり，すると必要な MCMC 鎖の数が極めて大きくなってしまうこともある．^[[@Behrens+2012 p.66] も参照．]
+
+population-based [@Iba2001] というのは，$p$ 個の粒子を展開して高温状態でも探索してもらい，定期的に粒子を交換することでその情報を互いに伝え合うメカニズムのように思えるために言う．^[[@Iba2001b] が良い解説を与えていると [@Jasra+2007] でも言及されている．ただし，[@Iba2001b] はこの並行テンパリングだけでなく，模擬テンパリング，multicanonical Monte Carlo [@Berg-Neuhaus1991] / Adaptive Umbrella Sampling [@Torrie-Valleau1977] を総称して **拡張アンサンブル法** (Extended Ensemble Monte Carlo) と呼んでサーベイしていることに注意．] この観点から見ると，「鎖の間の交換」とは，粒子の間の相互作用としては極めてナイーブなもので，粒子フィルターに見られるような遺伝的なアルゴリズムの導入でより効率化できるのではないか？という発想が出てくる．
+
+### 進化的モンテカルロ
+
+並行テンパリングに加えて，種々の population-based method が提案された．[@Jasra+2007] によるレビューも参照．
+
+まずは Adaptive direction sampling [@Gilks+1994] がある．これは複数の粒子 $\b{x}:=\{x_t^n\}_{n=1}^p$ を，
+
+1. ある $x_t^a\in\b{x}$ を選んで，ここからアンカーポイント $y\in E$ を何かしらの方法で定める．
+2. $x_t^c\in\b{x}\setminus\{x_t^a\}$ を選んで，1 で定めた $y\in E$ の方向にランダムに動かす．
+
+の繰り返しによって発展させていくことによりサンプリングする手法である．
+
+このような手続きを，遺伝的アルゴリズムの考え方を取り入れてさらに推し進め，実際に MCMC としての収束レートを速めたのが **進化モンテカルロ** [@Liang-Wong2000], [@Liang-Wong2001] である．
+
+### 模擬テンパリング [@Marinari-Parisi1992] {#sec-ST}
+
+最適化手法である [焼きなまし法](https://ja.wikipedia.org/wiki/%E7%84%BC%E3%81%8D%E3%81%AA%E3%81%BE%E3%81%97%E6%B3%95)（または模擬アニーリング） [@Kirkpartick+1983] のサンプリングへの変形として提案されたのが **焼き戻し法**，または **模擬テンパリング** (simulated tempering) [@Marinari-Parisi1992] である．^[[@Lyubartsev+1992] が引用されることもある．[@酒井佑士2017], [@岡本祐幸2010] など．method of expanded ensemble とも呼ばれる [@岡本祐幸2010], [@Iba2001b]．]
+
+模擬アニーリングでは温度は下がる一方であったのが，模擬テンパリングでは温度もある周辺分布に従って遷移する．模擬アニーリングは最終的にサンプルが最小値点の周りに集積して最適化問題を解くことが目的であったが，模擬テンパリングは高温状態においては多峰性分布が軟化され，峰の間を遷移しやすくなることを利用し，多峰性分布からの効率的なサンプリングを目指す．
+
+模擬テンパリングは状態空間を $E\times [p]$ に拡大して，その上でサンプリングを行うものともみなせる．^[記法 $[p]=\{1,\cdots,p\}$ は [本サイトの数学記法一覧](../../static/Notations.qmd#sec-construct) を参照] $E\times[p]$ 上の標的分布を
+$$
+X|N=n\sim\pi_n
+$$
+を満たすようにし，$N|X$ は適宜架橋分布 $\{\pi_n\}$ を往来するよう設計することで，MC^3^ が $p$ 本の MCMC を用いて実現していたことを，$E\times [p]$ 上の MCMC 1つで効率的に実行する．
+
+また，MCMC の収束を大幅に加速する手法としても，遺伝学における複雑な事後分布からのサンプリングへの応用を念頭に独立に提案された [@Geyer-Thompson1995]．
+
+### マルチカノニカル法 [@Berg-Neuhaus1991] {#sec-MUCA}
+
+マルチカノニカル法 [@Berg-Neuhaus1991] もポテンシャルを人工的に変更する方法であり，この点で傘サンプリングの発展ともみなせ，Adaptive umberlla sampling とも呼ばれる [@Iba2001b]．
+
+物性物理学の分野から提案され，スピングラスの問題などでも大きな成果を挙げた．^[その後すぐに分子シミュレーションの分野にも導入された．[@岡本祐幸2010] も参照．]
+
+## 相関粒子系への発展 {#sec-IPM}
+
+### テンパリング遷移 [@Neal1996TT]
+
+**tempered transitions** では，架橋列 $\{\pi_n\}$ をそれぞれの $\pi_n$ を不変分布に持つ Markov 核を通じて１往復して探索し，その結果を元に $\pi_p$ を効率的に探索するような MCMC の提案を構成する．^[[@Behrens+2012] も参照．]
+
+この方法は混合モデルにおいて事後分布が多峰性を持つなどして Gibbs サンプラーがうまく収束しない場合でも，有効な MCMC サンプラーとなる [@Jasra+2005]．
+
+また，
+$$
+\pi_n(x)\propt\pi_0(x)e^{-\beta_nh(x)}
+$$
+と表せる際，架橋分布 $\{\pi_n\}$ は温度比 $\beta_n/\beta_{n+1}$ が一定になるように **幾何的に** 取ることを提案しており，現在でも一般的な基準であるようである [@Behrens+2012]．
+
+### 焼きなまし重点サンプリング (AIS: Annealed Importance Sampling) [@Neal2001] {#sec-AIS}
+
+ここで初めて SMC の文脈にもテンパリングが輸入された．^[[@Chopin-Papaspiliopoulos20-SMC p.33] で，SMC を調温に初めて応用した論文として紹介されている．p.352 では "An early version of SMC tempering (without resampling)" としている．] [@Neal2001] は重点サンプリングによってあらゆる温度 $\{\pi_n\}$ からの提案を効率的に採用する方法を模索した．
+
+AIS は，各 $\pi_i$ を不変分布とする MCMC 核 $P_i$ について，$\pi_0P_1P_2\cdots P_p$ を重点サンプリング法における提案分布に用いる方法である．
+
+しかし，そのまま重点荷重を計算するのではなく，^[$\pi_p(x_p)/\pi_0P_1P_2\cdots P_p$ は多くの場合計算不能である．] 拡張された空間 $E^{p+1}$ 上の目標分布
+$$
+\pi_p\otimes P_p^{-1}\otimes\cdots\otimes P_1^{-1}
+$$
+に対して $P_p\otimes P_{p-1}\otimes\cdots\otimes P_1\otimes\pi_0$ を提案分布に用いたとして荷重荷重を計算する．^[ただし，$P_i^{-1}$ とは，$$ P_i(x_{i-1},x_i)\pi_{i-1}(x_i-1)=\pi_i(x_i)P_i^{-1}(x_{i-1},x_i) $$ で定まる確率核とした．$\otimes$ の記法は[こちら](../../../static/Notations.qmd#kernels)も参照．] 実際には，
+$$
+X_p\sim P_{p}(X_{p-1},-),\quad X_{p-1}\sim P_{p-1}(X_{p-2},-),\quad \cdots\quad X_1\sim P_1(X_0,-),\quad X_0\sim \pi_0
+$$
+というように $X_0\sim\pi_0$ を MCMC 核 $P_1,\cdots,P_p$ で順に流し，最後にウェイト
+$$
+w(X_{1:p}):=\frac{\pi_p(X_p)}{\pi_{p-1}(X_{p})}\frac{\pi_{p-1}(X_{p-1})}{\pi_{p-2}(X_{p-1})}\cdots\frac{\pi_2(X_2)}{\pi_1(X_2)}\frac{\pi_1(X_1)}{\pi_0(X_1)}
+$$
+を計算する．^[このウェイトの表示は，$P_i^{-1}/P_i=\pi_{i-1}/\pi_i$ が成り立つことから直ちに従う．]
+
+従って，本当は $E^{p+1}$ 上で重点サンプリングを行っているが，$x_p$ の成分のみに注目することで周辺分布では $\pi_p$ に対する効率的な重点サンプリングが実現されている．
+
+テンパリング遷移の後半のアルゴリズムを発展させた形とも見れる．
+
+同様の手法は自由エネルギーの推定の文脈で統計物理学で独立に提案されている [@Jarzynski1997Equality], [@Jarzynski1997MasterEquation], [@Crooks1998]．^[[@Doucet+2022] も参照．]
+
+### 重点テンパリング [@Gramacy+2010]
+
+こちらは模擬テンパリングを基にし，他の温度からの提案を保持しておく機構を提案している．
+
+### 荷重を保つ模擬テンパリング [@Tawn+2020]
+
+## デノイジング拡散過程と最適架橋
+
+簡単な分布からサンプリングをし，データの分布まで輸送するという発想は，生成モデリング，特に拡散過程のそれと同一である．
+
+ここでは，近年の拡散過程とスコアマッチングの研究と SMC の交差について調べる．
+
+### SMC サンプラー [@DelMoral+2006]
+
+
+
+## その他の手法
+
+### 多峰性の最適化に基づく対処
+
+目標分布の峰を特定するタスクを MCMC から分離して，[BFGS 法](https://ja.wikipedia.org/wiki/BFGS%E6%B3%95) に基づく最適化法によって先に解いてしまう手法が [@Pompe+2020] によって提案されている．
+
+これにより探索した峰の全体を $\cI:=\{1,\cdots,I\}$ に格納し，拡大した状態空間 $E\times\cI$ 上で $\wt{\pi}$ を対象とした MCMC を実行するが，この $\wt{\pi}$ をさらに適応的に更新する Auxiliary Variable Adaptive MCMC を提案している．
+
+# テンパリングと最適化の関係
+
+近年，[@Chopin+2023] で指摘されたように，テンパリングを通じた SMC サンプラーは，$\cP(E)$ 上での最適化としての解釈も持つことが理解されつつある．
