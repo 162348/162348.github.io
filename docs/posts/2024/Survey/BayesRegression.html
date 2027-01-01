@@ -1,0 +1,2031 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.4.552">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="author" content="司馬博文">
+<meta name="dcterms.date" content="2024-12-10">
+
+<title>Hirofumi Shiba - brms を用いたベイズ重回帰分析</title>
+<style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+/* CSS for citations */
+div.csl-bib-body { }
+div.csl-entry {
+  clear: both;
+}
+.hanging-indent div.csl-entry {
+  margin-left:2em;
+  text-indent:-2em;
+}
+div.csl-left-margin {
+  min-width:2em;
+  float:left;
+}
+div.csl-right-inline {
+  margin-left:2em;
+  padding-left:1em;
+}
+div.csl-indent {
+  margin-left: 2em;
+}</style>
+
+
+<script src="../../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../../">
+<link href="../../../assets/favicon.ico" rel="icon">
+<script src="../../../site_libs/quarto-listing/list.min.js"></script>
+<script src="../../../site_libs/quarto-listing/quarto-listing.js"></script>
+<script src="../../../site_libs/quarto-html/quarto.js"></script>
+<script src="../../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../../site_libs/quarto-html/quarto-syntax-highlighting.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../../site_libs/bootstrap/bootstrap.min.css" rel="stylesheet" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "?",
+    "H"
+  ],
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script>
+
+  window.document.addEventListener("DOMContentLoaded", function (_event) {
+    const listingTargetEl = window.document.querySelector('#listing-lst-survey .list');
+    if (!listingTargetEl) {
+      // No listing discovered, do not attach.
+      return; 
+    }
+
+    const options = {
+      valueNames: ['listing-title','listing-image','listing-date','listing-subtitle',{ data: ['index'] },{ data: ['categories'] },{ data: ['listing-date-sort'] },{ data: ['listing-file-modified-sort'] }],
+      
+      searchColumns: ["listing-title","listing-author","listing-date","listing-image","listing-description"],
+    };
+
+    window['quarto-listings'] = window['quarto-listings'] || {};
+    window['quarto-listings']['listing-lst-survey'] = new List('listing-lst-survey', options);
+
+    if (window['quarto-listing-loaded']) {
+      window['quarto-listing-loaded']();
+    }
+  });
+
+  window.addEventListener('hashchange',() => {
+    if (window['quarto-listing-loaded']) {
+      window['quarto-listing-loaded']();
+    }
+  })
+  
+
+  window.document.addEventListener("DOMContentLoaded", function (_event) {
+    const listingTargetEl = window.document.querySelector('#listing-lst-embedding .list');
+    if (!listingTargetEl) {
+      // No listing discovered, do not attach.
+      return; 
+    }
+
+    const options = {
+      valueNames: ['listing-title','listing-image','listing-date','listing-subtitle',{ data: ['index'] },{ data: ['categories'] },{ data: ['listing-date-sort'] },{ data: ['listing-file-modified-sort'] }],
+      
+      searchColumns: ["listing-title","listing-author","listing-date","listing-image","listing-description"],
+    };
+
+    window['quarto-listings'] = window['quarto-listings'] || {};
+    window['quarto-listings']['listing-lst-embedding'] = new List('listing-lst-embedding', options);
+
+    if (window['quarto-listing-loaded']) {
+      window['quarto-listing-loaded']();
+    }
+  });
+
+  window.addEventListener('hashchange',() => {
+    if (window['quarto-listing-loaded']) {
+      window['quarto-listing-loaded']();
+    }
+  })
+  
+
+  window.document.addEventListener("DOMContentLoaded", function (_event) {
+    const listingTargetEl = window.document.querySelector('#listing-lst-embedding2 .list');
+    if (!listingTargetEl) {
+      // No listing discovered, do not attach.
+      return; 
+    }
+
+    const options = {
+      valueNames: ['listing-title','listing-image','listing-date','listing-subtitle',{ data: ['index'] },{ data: ['categories'] },{ data: ['listing-date-sort'] },{ data: ['listing-file-modified-sort'] }],
+      
+      searchColumns: ["listing-title","listing-author","listing-date","listing-image","listing-description"],
+    };
+
+    window['quarto-listings'] = window['quarto-listings'] || {};
+    window['quarto-listings']['listing-lst-embedding2'] = new List('listing-lst-embedding2', options);
+
+    if (window['quarto-listing-loaded']) {
+      window['quarto-listing-loaded']();
+    }
+  });
+
+  window.addEventListener('hashchange',() => {
+    if (window['quarto-listing-loaded']) {
+      window['quarto-listing-loaded']();
+    }
+  })
+  </script>
+<script async="" src="https://www.googletagmanager.com/gtag/js?id=G-36GX2G6GLL"></script>
+
+<script type="text/javascript">
+
+window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('js', new Date());
+gtag('config', 'G-36GX2G6GLL', { 'anonymize_ip': true});
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+
+  <script src="https://polyfill.io/v3/polyfill.min.js?features=es6"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN") {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+<link rel="stylesheet" href="../../../assets/styles.css">
+<meta property="og:title" content="Hirofumi Shiba - brms を用いたベイズ重回帰分析">
+<meta property="og:description" content="ベイズ重回帰分析は解析者のデータへの理解を促進する強力な探索的データ解析手法である． このことを brms パッケージと BMI データを用いて例証する． １変数の場合から始め，変数を追加して挙動が変わるのを解釈・検証（残差プロット・事後予測プロット）しながら慎重に進んでいく． 交差検証による事後予測スコア elpd を用いて，データの非線型変換を利用することで，非線型な関係を見出す方法を扱う． ここまで行えば，データの階層化やノンパラメトリックな手法の採用などの次のステップが自然と見えてくるだろう．">
+<meta property="og:image" content="https://162348.github.io/posts/2024/Survey/Files/elpd.svg">
+<meta property="og:site_name" content="Hirofumi Shiba">
+<meta name="twitter:title" content="Hirofumi Shiba - brms を用いたベイズ重回帰分析">
+<meta name="twitter:description" content="ベイズ重回帰分析は解析者のデータへの理解を促進する強力な探索的データ解析手法である． このことを brms パッケージと BMI データを用いて例証する． １変数の場合から始め，変数を追加して挙動が変わるのを解釈・検証（残差プロット・事後予測プロット）しながら慎重に進んでいく． 交差検証による事後予測スコア elpd を用いて，データの非線型変換を利用することで，非線型な関係を見出す方法を扱う． ここまで行えば，データの階層化やノンパラメトリックな手法の採用などの次のステップが自然と見えてくるだろう．">
+<meta name="twitter:image" content="https://162348.github.io/posts/2024/Survey/Files/elpd.svg">
+<meta name="twitter:creator" content="@ano2math5">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+
+<body class="nav-fixed">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top quarto-banner">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a class="navbar-brand" href="../../../index.html">
+    <span class="navbar-title">Hirofumi Shiba</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../../static/Publications.html"> 
+<span class="menu-text">Papers</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../static/Slides.html"> 
+<span class="menu-text">Slides</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../../static/about.html"> 
+<span class="menu-text">About</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-more-pages" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">More pages</span>
+    </a>
+    <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="nav-menu-more-pages">    
+        <li>
+    <a class="dropdown-item" href="../../../static/Posters.html">
+ <span class="dropdown-text">Posters</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../../static/Software.html">
+ <span class="dropdown-text">Software</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../../static/English.html">
+ <span class="dropdown-text">Blog</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../../blog.html">
+ <span class="dropdown-text">ノート (Japanese)</span></a>
+  </li>  
+    </ul>
+  </li>
+</ul>
+          </div> <!-- /navcollapse -->
+          <div class="quarto-navbar-tools">
+    <a href="https://github.com/162348/162348.github.io/" title="" class="quarto-navigation-tool px-1" aria-label=""><i class="bi bi-github"></i></a>
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<header id="title-block-header" class="quarto-title-block default page-columns page-full">
+  <div class="quarto-title-banner page-columns page-full">
+    <div class="quarto-title column-body">
+      <h1 class="title"><code>brms</code> を用いたベイズ重回帰分析</h1>
+            <p class="subtitle lead">BMI データを題材として</p>
+                                <div class="quarto-categories">
+                <div class="quarto-category">Bayesian</div>
+                <div class="quarto-category">Statistics</div>
+                <div class="quarto-category">R</div>
+              </div>
+                  </div>
+  </div>
+    
+  
+  <div class="quarto-title-meta">
+
+      <div>
+      <div class="quarto-title-meta-heading">Author</div>
+      <div class="quarto-title-meta-contents">
+               <p>司馬博文 </p>
+            </div>
+    </div>
+      
+      <div>
+      <div class="quarto-title-meta-heading">Published</div>
+      <div class="quarto-title-meta-contents">
+        <p class="date">12/10/2024</p>
+      </div>
+    </div>
+    
+      <div>
+      <div class="quarto-title-meta-heading">Modified</div>
+      <div class="quarto-title-meta-contents">
+        <p class="date-modified">12/12/2024</p>
+      </div>
+    </div>
+      
+    </div>
+    
+  <div>
+    <div class="abstract">
+      <div class="block-title">概要</div>
+      <p>ベイズ重回帰分析は解析者のデータへの理解を促進する強力な探索的データ解析手法である． このことを <code>brms</code> パッケージと BMI データを用いて例証する． １変数の場合から始め，変数を追加して挙動が変わるのを解釈・検証（残差プロット・事後予測プロット）しながら慎重に進んでいく． 交差検証による事後予測スコア elpd を用いて，データの非線型変換を利用することで，非線型な関係を見出す方法を扱う． ここまで行えば，データの階層化やノンパラメトリックな手法の採用などの次のステップが自然と見えてくるだろう．</p>
+    </div>
+  </div>
+  
+  </header><div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">目次</h2>
+   
+  <ul>
+  <li><a href="#はじめに" id="toc-はじめに" class="nav-link active" data-scroll-target="#はじめに"><span class="header-section-number">1</span> はじめに</a></li>
+  <li><a href="#ベイズ線型重回帰" id="toc-ベイズ線型重回帰" class="nav-link" data-scroll-target="#ベイズ線型重回帰"><span class="header-section-number">2</span> ベイズ線型重回帰</a>
+  <ul class="collapse">
+  <li><a href="#ベイズ単回帰の実行と視覚化" id="toc-ベイズ単回帰の実行と視覚化" class="nav-link" data-scroll-target="#ベイズ単回帰の実行と視覚化"><span class="header-section-number">2.1</span> ベイズ単回帰の実行と視覚化</a></li>
+  <li><a href="#sec-pp-check1" id="toc-sec-pp-check1" class="nav-link" data-scroll-target="#sec-pp-check1"><span class="header-section-number">2.2</span> モデルのチェック：事後予測分布と残差プロット</a></li>
+  <li><a href="#変数の追加による係数の解釈の変化" id="toc-変数の追加による係数の解釈の変化" class="nav-link" data-scroll-target="#変数の追加による係数の解釈の変化"><span class="header-section-number">2.3</span> 変数の追加による係数の解釈の変化</a></li>
+  <li><a href="#sec-standardization" id="toc-sec-standardization" class="nav-link" data-scroll-target="#sec-standardization"><span class="header-section-number">2.4</span> データの正規化：係数同士の比較</a></li>
+  <li><a href="#交差項の係数の解釈" id="toc-交差項の係数の解釈" class="nav-link" data-scroll-target="#交差項の係数の解釈"><span class="header-section-number">2.5</span> 交差項の係数の解釈</a></li>
+  <li><a href="#交差項の層別効果の視覚化" id="toc-交差項の層別効果の視覚化" class="nav-link" data-scroll-target="#交差項の層別効果の視覚化"><span class="header-section-number">2.6</span> 交差項の層別効果の視覚化</a></li>
+  </ul></li>
+  <li><a href="#sec-model-validation" id="toc-sec-model-validation" class="nav-link" data-scroll-target="#sec-model-validation"><span class="header-section-number">3</span> モデル検証</a>
+  <ul class="collapse">
+  <li><a href="#はじめに-1" id="toc-はじめに-1" class="nav-link" data-scroll-target="#はじめに-1"><span class="header-section-number">3.1</span> はじめに</a></li>
+  <li><a href="#決定係数" id="toc-決定係数" class="nav-link" data-scroll-target="#決定係数"><span class="header-section-number">3.2</span> 決定係数</a></li>
+  <li><a href="#ベイズ決定係数" id="toc-ベイズ決定係数" class="nav-link" data-scroll-target="#ベイズ決定係数"><span class="header-section-number">3.3</span> ベイズ決定係数</a></li>
+  <li><a href="#aic" id="toc-aic" class="nav-link" data-scroll-target="#aic"><span class="header-section-number">3.4</span> AIC</a></li>
+  <li><a href="#交差検証と-elpd" id="toc-交差検証と-elpd" class="nav-link" data-scroll-target="#交差検証と-elpd"><span class="header-section-number">3.5</span> 交差検証と elpd</a></li>
+  <li><a href="#sec-posterior-predictive-score" id="toc-sec-posterior-predictive-score" class="nav-link" data-scroll-target="#sec-posterior-predictive-score"><span class="header-section-number">3.6</span> 事後予測スコアによるモデル比較</a></li>
+  <li><a href="#ベイズワークフロー" id="toc-ベイズワークフロー" class="nav-link" data-scroll-target="#ベイズワークフロー"><span class="header-section-number">3.7</span> ベイズワークフロー</a></li>
+  </ul></li>
+  <li><a href="#非線型性への憧憬" id="toc-非線型性への憧憬" class="nav-link" data-scroll-target="#非線型性への憧憬"><span class="header-section-number">4</span> 非線型性への憧憬</a>
+  <ul class="collapse">
+  <li><a href="#はじめに-2" id="toc-はじめに-2" class="nav-link" data-scroll-target="#はじめに-2"><span class="header-section-number">4.1</span> はじめに</a></li>
+  <li><a href="#被説明変数の対数変換" id="toc-被説明変数の対数変換" class="nav-link" data-scroll-target="#被説明変数の対数変換"><span class="header-section-number">4.2</span> 被説明変数の対数変換</a></li>
+  <li><a href="#変換前後のモデルの比較jacobian-の補正" id="toc-変換前後のモデルの比較jacobian-の補正" class="nav-link" data-scroll-target="#変換前後のモデルの比較jacobian-の補正"><span class="header-section-number">4.3</span> 変換前後のモデルの比較：Jacobian の補正</a></li>
+  <li><a href="#説明変数の対数変換log-log-モデル" id="toc-説明変数の対数変換log-log-モデル" class="nav-link" data-scroll-target="#説明変数の対数変換log-log-モデル"><span class="header-section-number">4.4</span> 説明変数の対数変換：log-log モデル</a></li>
+  <li><a href="#離散変数化" id="toc-離散変数化" class="nav-link" data-scroll-target="#離散変数化"><span class="header-section-number">4.5</span> 離散変数化</a></li>
+  </ul></li>
+  <li><a href="#おわりに" id="toc-おわりに" class="nav-link" data-scroll-target="#おわりに"><span class="header-section-number">5</span> おわりに</a></li>
+  
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content quarto-banner-title-block" id="quarto-document-content">
+
+
+
+
+
+<div class="hidden">
+<p>A Blog Entry on Bayesian Computation by an Applied Mathematician</p>
+<p>$$</p>
+<p>$$</p>
+</div>
+<section id="はじめに" class="level2" data-number="1">
+<h2 data-number="1" class="anchored" data-anchor-id="はじめに"><span class="header-section-number">1</span> はじめに</h2>
+<p>ベイズ線型回帰分析は多くのデータ解析における「最初の一歩」である．ベイズ回帰分析から始まるベイズのワークフローや，理論的な背景は次稿を参照：</p>
+<div id="listing-lst-survey" class="listing quarto-float quarto-listing quarto-listing-container-grid">
+<div class="list grid quarto-listing-cols-3">
+<div class="g-col-1" data-index="0" data-categories="Bayesian Statistics,Statistics,R" data-listing-date-sort="1727110800000" data-listing-file-modified-sort="1796276119776" data-listing-date-modified-sort="1733677200000" data-listing-reading-time-sort="5" data-listing-word-count-sort="861">
+<a href="../../../posts/2024/Survey/BayesANOVA.html" class="quarto-grid-link">
+<div class="quarto-grid-item card h-100 card-left">
+<p class="card-img-top">
+<img src="../../../posts/2024/Survey/Files/House.png" class="thumbnail-image card-img" style="height: 150px;">
+</p>
+<div class="card-body post-contents">
+<h5 class="no-anchor card-title listing-title">
+ベイズ分散分析のモデル解析
+</h5>
+<div class="card-subtitle listing-subtitle">
+心理学実験を題材として
+</div>
+<div class="card-attribution card-text-small end">
+<div class="listing-date">
+2024-09-24
+</div>
+</div>
+</div>
+</div>
+</a>
+</div>
+<div class="g-col-1" data-index="1" data-categories="Bayesian Statistics,MCMC,R,Stan,Statistics" data-listing-date-sort="1715446800000" data-listing-file-modified-sort="1796276119768" data-listing-date-modified-sort="1772643600000" data-listing-reading-time-sort="9" data-listing-word-count-sort="1609">
+<a href="../../../posts/2024/Computation/brms.html" class="quarto-grid-link">
+<div class="quarto-grid-item card h-100 card-left">
+<p class="card-img-top">
+<img src="../../../posts/2024/Computation/brms_files/figure-html/unnamed-chunk-4-1.png" class="thumbnail-image card-img" style="height: 150px;">
+</p>
+<div class="card-body post-contents">
+<h5 class="no-anchor card-title listing-title">
+<code>brms</code> によるベイズ混合モデリング入門
+</h5>
+<div class="card-subtitle listing-subtitle">
+ポアソン混合効果モデルを例に
+</div>
+<div class="card-attribution card-text-small end">
+<div class="listing-date">
+2024-05-12
+</div>
+</div>
+</div>
+</div>
+</a>
+</div>
+<div class="g-col-1" data-index="2" data-categories="Bayesian Statistics,Statistics" data-listing-date-sort="1733331600000" data-listing-file-modified-sort="1796276119775" data-listing-date-modified-sort="1733850000000" data-listing-reading-time-sort="3" data-listing-word-count-sort="453">
+<a href="../../../posts/2024/Survey/BDA1.html" class="quarto-grid-link">
+<div class="quarto-grid-item card h-100 card-left">
+<p class="card-img-top">
+<img src="../../../posts/2024/Survey/Files/BayesianWorkflow.svg" class="thumbnail-image card-img" style="height: 150px;">
+</p>
+<div class="card-body post-contents">
+<h5 class="no-anchor card-title listing-title">
+ベイズデータ解析５
+</h5>
+<div class="card-subtitle listing-subtitle">
+回帰モデルの概観
+</div>
+<div class="card-attribution card-text-small end">
+<div class="listing-date">
+2024-12-05
+</div>
+</div>
+</div>
+</div>
+</a>
+</div>
+</div>
+<div class="listing-no-matching d-none">
+No matching items
+</div>
+</div>
+<p>ここではベイズ回帰モデルに変数を増やしていく際の解釈の変化や，変数の選択の問題などの実際的な問題を扱う．</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb1"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(readxl)</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>raw_df <span class="ot">&lt;-</span> <span class="fu">read_excel</span>(path)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+</div>
+</section>
+<section id="ベイズ線型重回帰" class="level2" data-number="2">
+<h2 data-number="2" class="anchored" data-anchor-id="ベイズ線型重回帰"><span class="header-section-number">2</span> ベイズ線型重回帰</h2>
+<section id="ベイズ単回帰の実行と視覚化" class="level3" data-number="2.1">
+<h3 data-number="2.1" class="anchored" data-anchor-id="ベイズ単回帰の実行と視覚化"><span class="header-section-number">2.1</span> ベイズ単回帰の実行と視覚化</h3>
+<!-- 
+
+
+::: {.cell}
+
+```{.r .cell-code}
+library(rstanarm)
+options(auto_write = TRUE)
+options(mc.cores = parallel::detectCores())
+
+fit1 <- stan_glm(
+  formula = BMI ~ LAB,
+  data = raw_df,
+  chains = 4, iter = 5000, cores = 4
+)
+```
+:::
+
+::: {.cell}
+
+```{.r .cell-code}
+prior_summary(fit1)
+```
+
+::: {.cell-output .cell-output-stdout}
+
+```
+Priors for model 'fit1' 
+------
+Intercept (after predictors centered)
+  Specified prior:
+    ~ normal(location = 23, scale = 2.5)
+  Adjusted prior:
+    ~ normal(location = 23, scale = 8.7)
+
+Coefficients
+  Specified prior:
+    ~ normal(location = 0, scale = 2.5)
+  Adjusted prior:
+    ~ normal(location = 0, scale = 7.8)
+
+Auxiliary (sigma)
+  Specified prior:
+    ~ exponential(rate = 1)
+  Adjusted prior:
+    ~ exponential(rate = 0.29)
+------
+See help('prior_summary.stanreg') for more details
+```
+
+
+:::
+:::
+
+::: {.cell}
+
+```{.r .cell-code}
+print(fit1)
+```
+
+::: {.cell-output .cell-output-stdout}
+
+```
+stan_glm
+ family:       gaussian [identity]
+ formula:      BMI ~ LAB
+ observations: 839
+ predictors:   2
+------
+            Median MAD_SD
+(Intercept) 20.7    0.4  
+LAB          0.6    0.1  
+
+Auxiliary parameter(s):
+      Median MAD_SD
+sigma 3.4    0.1   
+
+------
+* For help interpreting the printed output see ?print.stanreg
+* For info on the priors used see ?prior_summary.stanreg
+```
+
+
+:::
+:::
+
+
+-->
+<p>最終的には <span class="math display">\[
+\texttt{BMI} = \beta_0 + \beta_{\texttt{LAB}}\cdot\mathtt{LAB} + \beta_{\texttt{LDL}}\cdot\mathtt{LDL} + \beta_{\texttt{LAB:LDL}}\cdot\mathtt{LAB}\cdot\mathtt{LDL} + \epsilon
+\]</span> <span class="math display">\[
+\beta_0\sim\mathrm{t}(3;\mu_0,3.4),\qquad\epsilon\sim\mathrm{N}(0,\sigma^2),
+\]</span> <span class="math display">\[
+\beta_{\texttt{LAB}},\beta_{\texttt{LDL}},\beta_{\texttt{LAB:LDL}}\sim\mathrm{N}(0,\infty),\qquad\sigma\sim\mathrm{t}(3;0,3.4),
+\]</span> という５つのパラメータを持ったモデルを考えるが，ここではまず１つの説明変数 LAB にのみ注目する．</p>
+<p>なお，分散パラメータに出てくる <span class="math inline">\(3.4\)</span> の数字は，被説明変数 BMI の標本分散である：</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb2"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">sqrt</span>(<span class="fu">var</span>(raw_df<span class="sc">$</span>BMI))</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] 3.471758</code></pre>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb4"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(brms)</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>model1 <span class="ot">&lt;-</span> <span class="fu">bf</span>(</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>  BMI <span class="sc">~</span> LAB</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>fit1 <span class="ot">&lt;-</span> <span class="fu">brm</span>(</span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">formula =</span> model1,</span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>  <span class="at">data =</span> raw_df,</span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>  <span class="at">chains =</span> <span class="dv">4</span>, <span class="at">iter =</span> <span class="dv">5000</span>, <span class="at">cores =</span> <span class="dv">4</span></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb5"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(knitr)</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="fu">kable</span>(<span class="fu">get_prior</span>(</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">formula =</span> model1,</span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">data =</span> raw_df</span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>))</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output-display">
+<table class="table table-sm table-striped small">
+<colgroup>
+<col style="width: 32%">
+<col style="width: 13%">
+<col style="width: 6%">
+<col style="width: 8%">
+<col style="width: 6%">
+<col style="width: 6%">
+<col style="width: 8%">
+<col style="width: 4%">
+<col style="width: 4%">
+<col style="width: 10%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">prior</th>
+<th style="text-align: left;">class</th>
+<th style="text-align: left;">coef</th>
+<th style="text-align: left;">group</th>
+<th style="text-align: left;">resp</th>
+<th style="text-align: left;">dpar</th>
+<th style="text-align: left;">nlpar</th>
+<th style="text-align: left;">lb</th>
+<th style="text-align: left;">ub</th>
+<th style="text-align: left;">source</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"></td>
+<td style="text-align: left;">b</td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;">default</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"></td>
+<td style="text-align: left;">b</td>
+<td style="text-align: left;">LAB</td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;">default</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">student_t(3, 22.7, 3.4)</td>
+<td style="text-align: left;">Intercept</td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;">default</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">student_t(3, 0, 3.4)</td>
+<td style="text-align: left;">sigma</td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;">0</td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;">default</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb6"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="fu">plot</span>(fit1, <span class="at">variable =</span> <span class="fu">c</span>(<span class="st">"b_Intercept"</span>, <span class="st">"b_LAB"</span>))</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="BayesRegression_files/figure-html/unnamed-chunk-10-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb7"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="fu">summary</span>(fit1)<span class="sc">$</span>fixed</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>            Estimate Est.Error   l-95% CI   u-95% CI     Rhat Bulk_ESS Tail_ESS
+Intercept 20.7016164 0.4252379 19.8602962 21.5361855 1.000239 10139.53 7329.774
+LAB        0.6106412 0.1044871  0.4069246  0.8194326 1.000457 10303.02 6531.444</code></pre>
+</div>
+</div>
+<p><span class="math inline">\(\beta_{\texttt{LAB}}\)</span> の最頻値＝最尤推定量は <span class="math inline">\(0.6\)</span> である．これは，LAB が <span class="math inline">\(1\)</span> 違う個人の間で BMI の値が約 <span class="math inline">\(0.6\)</span> 違うと解釈できる．</p>
+<p>例えば LAB が <span class="math inline">\(3.0\)</span> の個人の予測される BMI は <span class="math display">\[
+\mathtt{BMI}\approx20.7+0.6\times3.0=22.5
+\]</span> となる．</p>
+<div class="cell" data-fig-caption="回帰直線のプロット">
+<div class="sourceCode cell-code" id="cb9"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="fu">plot</span>(raw_df<span class="sc">$</span>LAB, raw_df<span class="sc">$</span>BMI, <span class="at">xlab=</span><span class="st">"LAB"</span>, <span class="at">ylab=</span><span class="st">"BMI"</span>)</span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="fu">abline</span>(<span class="fu">summary</span>(fit1)<span class="sc">$</span>fixed[<span class="dv">1</span>,<span class="dv">1</span>], <span class="fu">summary</span>(fit1)<span class="sc">$</span>fixed[<span class="dv">2</span>,<span class="dv">1</span>])</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output-display">
+<div id="fig-fit1-line" class="quarto-figure quarto-figure-center quarto-float anchored" width="672">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-fit1-line-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<img src="BayesRegression_files/figure-html/fig-fit1-line-1.png" id="fig-fit1-line" class="img-fluid figure-img" width="672">
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig quarto-uncaptioned" id="fig-fit1-line-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+図&nbsp;1
+</figcaption>
+</figure>
+</div>
+</div>
+</div>
+<p>しかしこの図を見ればわかる通り，LAB は BMI の変動の一部しか説明しておらず，上述ような点推定的な議論にどれほど意味があるかは疑問である．</p>
+<p>ベイズ回帰では幅を持って結果を理解できるため，その美点を活かさない理由はない．</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb10"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="fu">plot</span>(raw_df<span class="sc">$</span>LAB, raw_df<span class="sc">$</span>BMI, <span class="at">xlab=</span><span class="st">"LAB"</span>, <span class="at">ylab=</span><span class="st">"BMI"</span>)</span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>sims <span class="ot">&lt;-</span> <span class="fu">as.matrix</span>(fit1)</span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>sims_to_display <span class="ot">&lt;-</span> <span class="fu">sample</span>(<span class="fu">nrow</span>(sims), <span class="dv">100</span>)</span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> (i <span class="cf">in</span> sims_to_display) {</span>
+<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">abline</span>(sims[i, <span class="dv">1</span>], sims[i, <span class="dv">2</span>], <span class="at">col =</span> <span class="st">"gray"</span>)</span>
+<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a><span class="fu">abline</span>(<span class="fu">summary</span>(fit1)<span class="sc">$</span>fixed[<span class="dv">1</span>,<span class="dv">1</span>], <span class="fu">summary</span>(fit1)<span class="sc">$</span>fixed[<span class="dv">2</span>,<span class="dv">1</span>])</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="BayesRegression_files/figure-html/unnamed-chunk-13-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+</section>
+<section id="sec-pp-check1" class="level3" data-number="2.2">
+<h3 data-number="2.2" class="anchored" data-anchor-id="sec-pp-check1"><span class="header-section-number">2.2</span> モデルのチェック：事後予測分布と残差プロット</h3>
+<p>さらにベイズ模型は事後予測分布をプロットし，実際の観測データと比べることで，モデルがデータ生成過程をどれほど反映できているかが瞬時に把握できる：</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb11"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>synthetic_data <span class="ot">&lt;-</span> <span class="fu">posterior_predict</span>(fit1, <span class="at">newdata =</span> <span class="fu">data.frame</span>(<span class="at">LAB =</span> <span class="fl">3.0</span>), <span class="at">ndraws =</span> <span class="dv">10000</span>)</span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="fu">hist</span>(synthetic_data, <span class="at">nclass =</span> <span class="dv">100</span>, <span class="at">xlab =</span> <span class="st">"BMI"</span>, <span class="at">main =</span> <span class="st">"Predicted BMI for a person with LAB = 3.0"</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="BayesRegression_files/figure-html/unnamed-chunk-14-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb12"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a>p1 <span class="ot">&lt;-</span> <span class="fu">pp_check</span>(fit1, <span class="at">ndraws =</span> <span class="dv">100</span>)</span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>p1</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="BayesRegression_files/figure-html/unnamed-chunk-15-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>事後予測分布のプロットを見ると，モデルが取り逃がしている構造として，BMI の分布が左右で非対称であることがあることがわかる．回帰直線のプロット <a href="#fig-fit1-line" class="quarto-xref">図&nbsp;1</a> を見ても，直線の上側の点の方が裾が広く分散している．</p>
+<p>「やせ」と「肥満」は対称ではないのである．</p>
+<p>残差をプロットすることでさらに明らかになる：</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb13"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a>res <span class="ot">&lt;-</span> <span class="fu">residuals</span>(fit1)</span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="fu">plot</span>(raw_df<span class="sc">$</span>LAB, res[,<span class="dv">1</span>], <span class="at">xlab=</span><span class="st">"LAB"</span>, <span class="at">ylab=</span><span class="st">"Residuals"</span>)</span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a><span class="fu">abline</span>(<span class="dv">0</span>,<span class="dv">0</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output-display">
+<div id="fig-fit1-res" class="quarto-figure quarto-figure-center quarto-float anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-fit1-res-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<img src="BayesRegression_files/figure-html/fig-fit1-res-1.png" class="img-fluid figure-img" width="672">
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-fit1-res-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+図&nbsp;2: 残差のプロット
+</figcaption>
+</figure>
+</div>
+</div>
+</div>
+<p>ただし，残差と事後予測分布には，標本内のデータを見ているか，標本外のデータを想定しているかという大きな違いがある．</p>
+<p>この２つの結果が乖離している場合，モデルが標本に過適合していることを疑う必要がある．具体的には次節 <a href="#sec-model-validation" class="quarto-xref">3</a> 参照．</p>
+</section>
+<section id="変数の追加による係数の解釈の変化" class="level3" data-number="2.3">
+<h3 data-number="2.3" class="anchored" data-anchor-id="変数の追加による係数の解釈の変化"><span class="header-section-number">2.3</span> 変数の追加による係数の解釈の変化</h3>
+<p>ここに新たな変数 LDL を追加すると，LAB の係数 <span class="math inline">\(\beta_{\texttt{LAB}}\)</span> は <span class="math inline">\(0.6\)</span> から <span class="math inline">\(0.5\)</span> に減少する．これはどういう意味だろうか？</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb14"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a>model2 <span class="ot">&lt;-</span> <span class="fu">update</span>(model1, BMI <span class="sc">~</span> LAB <span class="sc">+</span> LDL)</span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a>fit2 <span class="ot">&lt;-</span> <span class="fu">brm</span>(</span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">formula =</span> model2,</span>
+<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">data =</span> raw_df,</span>
+<span id="cb14-5"><a href="#cb14-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">chains =</span> <span class="dv">4</span>, <span class="at">iter =</span> <span class="dv">5000</span>, <span class="at">cores =</span> <span class="dv">4</span></span>
+<span id="cb14-6"><a href="#cb14-6" aria-hidden="true" tabindex="-1"></a>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb15"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="fu">plot</span>(fit2, <span class="at">variable =</span> <span class="fu">c</span>(<span class="st">"b_Intercept"</span>, <span class="st">"b_LAB"</span>, <span class="st">"b_LDL"</span>))</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="BayesRegression_files/figure-html/unnamed-chunk-18-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>一般に係数の追加は層別に当たる．例えばこの結果は，<strong>LDL の値が同じ人の中では</strong> LAB が <span class="math inline">\(1\)</span> 違う人の BMI の値が <span class="math inline">\(0.5\)</span> 違うと解釈できる．</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb16"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="fu">summary</span>(fit2)<span class="sc">$</span>fixed</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>              Estimate   Est.Error      l-95% CI    u-95% CI     Rhat  Bulk_ESS
+Intercept 20.163355017 0.517973058  1.914440e+01 21.17476148 1.000687 12617.051
+LAB        0.483922973 0.124983258  2.390836e-01  0.72708676 1.000109  9080.697
+LDL        0.008582008 0.004412872 -8.612193e-05  0.01716285 1.000207  9537.469
+          Tail_ESS
+Intercept 7619.117
+LAB       7383.503
+LDL       7324.199</code></pre>
+</div>
+</div>
+<p>ここで <span class="math inline">\(\beta_{\texttt{LDL}}\)</span> の値が極めて小さいことに気づくかもしれない．これは LAB に比べて LDL の影響が小さいことを意味しない．なぜならばこの２つの変数はスケールが約 <span class="math inline">\(10^2\)</span> 違うためである．LDL は 100 のスケール，LAB は 1 のスケールである．</p>
+<p>説明変数 LAB と LDL のどちらが重要か，どっちをモデルに含めるべきかは全く別の方法で議論する必要がある．</p>
+</section>
+<section id="sec-standardization" class="level3" data-number="2.4">
+<h3 data-number="2.4" class="anchored" data-anchor-id="sec-standardization"><span class="header-section-number">2.4</span> データの正規化：係数同士の比較</h3>
+<p>係数同士の比較をするためには，説明変数のスケールを揃える必要がある．</p>
+<p>そこでデータを正規化してみる：</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb18"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a>df <span class="ot">&lt;-</span> <span class="fu">data.frame</span>(</span>
+<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">sBMI =</span> <span class="fu">scale</span>(raw_df<span class="sc">$</span>BMI),</span>
+<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">sLAB =</span> <span class="fu">scale</span>(raw_df<span class="sc">$</span>LAB),</span>
+<span id="cb18-4"><a href="#cb18-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">sLDL =</span> <span class="fu">scale</span>(raw_df<span class="sc">$</span>LDL)</span>
+<span id="cb18-5"><a href="#cb18-5" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb18-6"><a href="#cb18-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb18-7"><a href="#cb18-7" aria-hidden="true" tabindex="-1"></a>model2s <span class="ot">&lt;-</span> <span class="fu">bf</span>(sBMI <span class="sc">~</span> sLAB <span class="sc">+</span> sLDL)</span>
+<span id="cb18-8"><a href="#cb18-8" aria-hidden="true" tabindex="-1"></a>fit2s <span class="ot">&lt;-</span> <span class="fu">brm</span>(</span>
+<span id="cb18-9"><a href="#cb18-9" aria-hidden="true" tabindex="-1"></a>  <span class="at">formula =</span> model2s,</span>
+<span id="cb18-10"><a href="#cb18-10" aria-hidden="true" tabindex="-1"></a>  <span class="at">data =</span> df,</span>
+<span id="cb18-11"><a href="#cb18-11" aria-hidden="true" tabindex="-1"></a>  <span class="at">chains =</span> <span class="dv">4</span>, <span class="at">iter =</span> <span class="dv">5000</span>, <span class="at">cores =</span> <span class="dv">4</span></span>
+<span id="cb18-12"><a href="#cb18-12" aria-hidden="true" tabindex="-1"></a>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb19"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="fu">plot</span>(fit2s, <span class="at">variable =</span> <span class="fu">c</span>(<span class="st">"b_Intercept"</span>, <span class="st">"b_sLAB"</span>, <span class="st">"b_sLDL"</span>))</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="BayesRegression_files/figure-html/unnamed-chunk-21-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+<p><span class="math inline">\(\beta_{\texttt{LDL}}\)</span> の方が <span class="math inline">\(0\)</span> に近く推定されていることがわかる．</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb20"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="fu">summary</span>(fit2s)<span class="sc">$</span>fixed</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>              Estimate  Est.Error      l-95% CI   u-95% CI     Rhat  Bulk_ESS
+Intercept 0.0002000558 0.03413500 -0.0678288418 0.06679971 1.000381 10219.138
+sLAB      0.1549410096 0.03976303  0.0768082214 0.23239875 1.000207  9432.452
+sLDL      0.0773993520 0.03996238 -0.0009089375 0.15622134 1.000184  9099.179
+          Tail_ESS
+Intercept 6757.463
+sLAB      7405.609
+sLDL      7524.666</code></pre>
+</div>
+</div>
+<p>データを正規化してしまったため，直接的な係数の解釈はできないが，係数を相互に比較できる．</p>
+<p>係数の大小を見ることで，LAB の方が有効な説明変数であるように思える．だが元々 LAB は <span class="math inline">\(0\)</span> から離れた値だったが，LDL を入れた途端にいずれも <span class="math inline">\(0\)</span> にかぶりかけている．これは２つの間に共線型性が存在するためである．</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb22"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="fu">plot</span>(df<span class="sc">$</span>sLAB, df<span class="sc">$</span>sLDL, <span class="at">xlab =</span> <span class="st">"LAB"</span>, <span class="at">ylab =</span> <span class="st">"LDL"</span>)</span>
+<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a><span class="fu">lm</span>(sLDL <span class="sc">~</span> sLAB, <span class="at">data =</span> df) <span class="sc">%&gt;%</span> <span class="fu">abline</span>()</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="BayesRegression_files/figure-html/unnamed-chunk-23-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>またその他のモデルの性質は変わらない．例えば事後予測分布も変わらない．</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb23"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(gridExtra)</span>
+<span id="cb23-2"><a href="#cb23-2" aria-hidden="true" tabindex="-1"></a>p2s <span class="ot">&lt;-</span> <span class="fu">pp_check</span>(fit2s, <span class="at">ndraws =</span> <span class="dv">100</span>)</span>
+<span id="cb23-3"><a href="#cb23-3" aria-hidden="true" tabindex="-1"></a>p2 <span class="ot">&lt;-</span> <span class="fu">pp_check</span>(fit2, <span class="at">ndraws =</span> <span class="dv">100</span>)</span>
+<span id="cb23-4"><a href="#cb23-4" aria-hidden="true" tabindex="-1"></a><span class="fu">grid.arrange</span>(p2, p2s, <span class="at">nrow =</span> <span class="dv">1</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="BayesRegression_files/figure-html/unnamed-chunk-24-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+</section>
+<section id="交差項の係数の解釈" class="level3" data-number="2.5">
+<h3 data-number="2.5" class="anchored" data-anchor-id="交差項の係数の解釈"><span class="header-section-number">2.5</span> 交差項の係数の解釈</h3>
+<p>再び正規化する前のデータに戻る．</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb24"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a>model3 <span class="ot">&lt;-</span> <span class="fu">update</span>(model2, BMI <span class="sc">~</span> LAB <span class="sc">*</span> LDL)</span>
+<span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a>fit3 <span class="ot">&lt;-</span> <span class="fu">brm</span>(</span>
+<span id="cb24-3"><a href="#cb24-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">formula =</span> model3,</span>
+<span id="cb24-4"><a href="#cb24-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">data =</span> raw_df,</span>
+<span id="cb24-5"><a href="#cb24-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">chains =</span> <span class="dv">4</span>, <span class="at">iter =</span> <span class="dv">5000</span>, <span class="at">cores =</span> <span class="dv">4</span></span>
+<span id="cb24-6"><a href="#cb24-6" aria-hidden="true" tabindex="-1"></a>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb25"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="fu">plot</span>(fit3, <span class="at">variable =</span> <span class="fu">c</span>(<span class="st">"b_Intercept"</span>, <span class="st">"b_LAB"</span>, <span class="st">"b_LDL"</span>, <span class="st">"b_LAB:LDL"</span>))</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="BayesRegression_files/figure-html/unnamed-chunk-26-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb26"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="fu">summary</span>(fit3)<span class="sc">$</span>fixed</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>              Estimate   Est.Error     l-95% CI     u-95% CI     Rhat Bulk_ESS
+Intercept 18.359567486 1.602638690 15.239030706 21.511927719 1.000538 3653.578
+LAB        0.946655585 0.410287745  0.146005654  1.745291095 1.000150 3690.989
+LDL        0.023793589 0.013531229 -0.002859942  0.050046848 1.000415 3761.381
+LAB:LDL   -0.003753507 0.003173122 -0.009944571  0.002469838 1.000165 3555.572
+          Tail_ESS
+Intercept 4433.506
+LAB       4735.780
+LDL       4718.947
+LAB:LDL   4255.115</code></pre>
+</div>
+</div>
+<p>交差項を含む線型回帰における係数の解釈はさらに限定的になる．</p>
+<p><span class="math inline">\(\beta_{\texttt{LAB}}\)</span> は LDL が <span class="math inline">\(0\)</span> である人が仮にいたとした場合の，LAB が <span class="math inline">\(1\)</span> 違う人の間の BMI の平均的な違いを表す，と解釈できる．（LDL の平均が <span class="math inline">\(0\)</span> になるように変数変換をして回帰するともっと自然な解釈ができる）．</p>
+<p><span class="math inline">\(\beta_{\texttt{LAB:LDL}}\)</span> は片方の係数 <span class="math inline">\(\beta_{\texttt{LAB}}\)</span> を固定した際，LDL が <span class="math inline">\(1\)</span> だけ違うグループにおける係数 <span class="math inline">\(\beta_{\texttt{LDL}}\)</span> との違いを表す．</p>
+<p>すなわち交差項の追加は，LDL に依って層別し，それぞれのグループに異なる <span class="math inline">\(\beta_{\texttt{LAB}}\)</span> を推定することを可能にする．この点で階層モデリングに似ている．</p>
+</section>
+<section id="交差項の層別効果の視覚化" class="level3" data-number="2.6">
+<h3 data-number="2.6" class="anchored" data-anchor-id="交差項の層別効果の視覚化"><span class="header-section-number">2.6</span> 交差項の層別効果の視覚化</h3>
+<p>交差項 <code>LAB*LDL</code> の追加は，LDL の違うサブグループの間に異なる LAB をフィッティングすることを可能にする．</p>
+<p>このことを最もよく見るには，LDL が上半分か下半分かで LAB の係数がどう変わるかを見るのが良い．</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb28"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a>raw_df<span class="sc">$</span>LDLcate2 <span class="ot">&lt;-</span> <span class="fu">ifelse</span>(raw_df<span class="sc">$</span>LDL <span class="sc">&gt;</span> <span class="fu">median</span>(raw_df<span class="sc">$</span>LDL), <span class="st">"High"</span>, <span class="st">"Low"</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb29"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a>model3_cate <span class="ot">&lt;-</span> <span class="fu">bf</span>(BMI <span class="sc">~</span> LAB <span class="sc">*</span> LDLcate2)</span>
+<span id="cb29-2"><a href="#cb29-2" aria-hidden="true" tabindex="-1"></a>fit3_cate <span class="ot">&lt;-</span> <span class="fu">brm</span>(</span>
+<span id="cb29-3"><a href="#cb29-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">formula =</span> model3_cate,</span>
+<span id="cb29-4"><a href="#cb29-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">data =</span> raw_df,</span>
+<span id="cb29-5"><a href="#cb29-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">chains =</span> <span class="dv">4</span>, <span class="at">iter =</span> <span class="dv">5000</span>, <span class="at">cores =</span> <span class="dv">4</span></span>
+<span id="cb29-6"><a href="#cb29-6" aria-hidden="true" tabindex="-1"></a>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb30"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a><span class="fu">plot</span>(raw_df<span class="sc">$</span>LAB, raw_df<span class="sc">$</span>BMI, <span class="at">xlab=</span><span class="st">"LAB"</span>, <span class="at">ylab=</span><span class="st">"BMI"</span>)</span>
+<span id="cb30-2"><a href="#cb30-2" aria-hidden="true" tabindex="-1"></a>b_hat <span class="ot">&lt;-</span> <span class="fu">summary</span>(fit3_cate)<span class="sc">$</span>fixed</span>
+<span id="cb30-3"><a href="#cb30-3" aria-hidden="true" tabindex="-1"></a><span class="fu">abline</span>(b_hat[<span class="dv">1</span>,<span class="dv">1</span>], b_hat[<span class="dv">2</span>,<span class="dv">1</span>], <span class="at">col =</span> <span class="st">"red"</span>)</span>
+<span id="cb30-4"><a href="#cb30-4" aria-hidden="true" tabindex="-1"></a><span class="fu">abline</span>(b_hat[<span class="dv">1</span>,<span class="dv">1</span>] <span class="sc">+</span> b_hat[<span class="dv">3</span>,<span class="dv">1</span>], b_hat[<span class="dv">2</span>,<span class="dv">1</span>] <span class="sc">+</span> b_hat[<span class="dv">4</span>,<span class="dv">1</span>], <span class="at">col =</span> <span class="st">"blue"</span>)</span>
+<span id="cb30-5"><a href="#cb30-5" aria-hidden="true" tabindex="-1"></a><span class="fu">legend</span>(<span class="st">"topleft"</span>, <span class="co"># または "topright", "bottomleft", "bottomright" など</span></span>
+<span id="cb30-6"><a href="#cb30-6" aria-hidden="true" tabindex="-1"></a>       <span class="at">legend =</span> <span class="fu">c</span>(<span class="st">"High"</span>, <span class="st">"Low"</span>),</span>
+<span id="cb30-7"><a href="#cb30-7" aria-hidden="true" tabindex="-1"></a>       <span class="at">col =</span> <span class="fu">c</span>(<span class="st">"red"</span>, <span class="st">"blue"</span>),</span>
+<span id="cb30-8"><a href="#cb30-8" aria-hidden="true" tabindex="-1"></a>       <span class="at">lty =</span> <span class="dv">1</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="BayesRegression_files/figure-html/unnamed-chunk-30-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>LDL が大きいと，LAB の BMI に与える影響は緩やかになることがわかる．LDL の方が LAB の代わりに BMI の増加を説明してしまっているとも考えられる．</p>
+<!--
+
+### まとめ
+
+線型回帰において，説明変数の追加は，「他の説明変数を固定したグループ内での」係数の推定に変化する（階層モデリングにつながる見方）．
+
+
+
+::: {.cell}
+
+```{.r .cell-code}
+model3s <- update(model2s, sBMI ~ sLAB * sLDL)
+fit3s <- brm(
+  formula = model3s,
+  data = df,
+  chains = 4, iter = 5000, cores = 4
+)
+```
+:::
+
+::: {.cell}
+
+```{.r .cell-code}
+plot(fit3s, variable = c("b_Intercept", "b_sLAB", "b_sLDL", "b_sLAB:sLDL"))
+```
+
+::: {.cell-output-display}
+![](BayesRegression_files/figure-html/unnamed-chunk-32-1.png){width=672}
+:::
+:::
+
+::: {.cell}
+
+```{.r .cell-code}
+summary(fit3s)$fixed
+```
+
+::: {.cell-output .cell-output-stdout}
+
+```
+             Estimate  Est.Error     l-95% CI   u-95% CI      Rhat  Bulk_ESS
+Intercept  0.01961391 0.03754898 -0.053888391 0.09452453 1.0010878 11368.540
+sLAB       0.15684539 0.03976921  0.078153575 0.23599796 1.0002083 10873.281
+sLDL       0.08193502 0.03998232  0.003726138 0.16136846 0.9999750  9660.573
+sLAB:sLDL -0.03691679 0.03109320 -0.098651142 0.02357867 0.9998178 11541.571
+          Tail_ESS
+Intercept 6912.316
+sLAB      7571.400
+sLDL      7330.971
+sLAB:sLDL 7521.834
+```
+
+
+:::
+:::
+
+
+
+全ての係数がほとんど０に近い値になってしまった．
+
+しかし事後予測分布はあまり変わらないようである．
+
+
+
+::: {.cell}
+
+```{.r .cell-code}
+p3s <- pp_check(fit3s, ndraws = 100)
+grid.arrange(p2s, p3s, nrow = 1)
+```
+
+::: {.cell-output-display}
+![](BayesRegression_files/figure-html/unnamed-chunk-34-1.png){width=672}
+:::
+:::
+
+
+-->
+</section>
+</section>
+<section id="sec-model-validation" class="level2" data-number="3">
+<h2 data-number="3" class="anchored" data-anchor-id="sec-model-validation"><span class="header-section-number">3</span> モデル検証</h2>
+<section id="はじめに-1" class="level3" data-number="3.1">
+<h3 data-number="3.1" class="anchored" data-anchor-id="はじめに-1"><span class="header-section-number">3.1</span> はじめに</h3>
+<p>残差プロットや事後予測プロットによるモデルの検証は，解析と並行して見てきた．</p>
+<p>ここではより詳細に，モデルの予測性能に基づいた検証・比較方法を見る．</p>
+<p>交差検証法によるスコア <code>elpd_loo</code> によるモデル比較が一つ推奨される．</p>
+</section>
+<section id="決定係数" class="level3" data-number="3.2">
+<h3 data-number="3.2" class="anchored" data-anchor-id="決定係数"><span class="header-section-number">3.2</span> 決定係数</h3>
+<p><a href="#fig-fit1-line" class="quarto-xref">図&nbsp;1</a> の回帰直線のプロットと <a href="#fig-fit1-res" class="quarto-xref">図&nbsp;2</a> の残差プロットを見ると，残差がまだ構造を持っていることがわかる．</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb31"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb31-1"><a href="#cb31-1" aria-hidden="true" tabindex="-1"></a>res <span class="ot">&lt;-</span> <span class="fu">residuals</span>(fit3)</span>
+<span id="cb31-2"><a href="#cb31-2" aria-hidden="true" tabindex="-1"></a><span class="fu">plot</span>(raw_df<span class="sc">$</span>LAB, res[,<span class="dv">1</span>], <span class="at">xlab=</span><span class="st">"LAB"</span>, <span class="at">ylab=</span><span class="st">"Residuals"</span>)</span>
+<span id="cb31-3"><a href="#cb31-3" aria-hidden="true" tabindex="-1"></a><span class="fu">abline</span>(<span class="dv">0</span>,<span class="dv">0</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output-display">
+<div id="fig-fit3-res" class="quarto-figure quarto-figure-center quarto-float anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-fit3-res-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<img src="BayesRegression_files/figure-html/fig-fit3-res-1.png" class="img-fluid figure-img" width="672">
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-fit3-res-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+図&nbsp;3: fit3 の残差のプロット
+</figcaption>
+</figure>
+</div>
+</div>
+</div>
+<p>この残差は標本分散 <span class="math inline">\(\widehat{\sigma}^2\)</span></p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb32"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a>sigma <span class="ot">&lt;-</span> <span class="fu">sqrt</span>(<span class="fu">var</span>(res)[<span class="dv">1</span>,<span class="dv">1</span>])</span>
+<span id="cb32-2"><a href="#cb32-2" aria-hidden="true" tabindex="-1"></a><span class="fu">print</span>(sigma)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] 3.394462</code></pre>
+</div>
+</div>
+<p>を持っている．</p>
+<p>ひとまず LAB と LDL について回帰をすることで，データの変動がどれほど説明できたかを考えてみよう．</p>
+<p><span class="math display">\[
+R^2:=1-\frac{\widehat{\sigma}^2}{s_y^2}=\frac{s_y^2-\widehat{\sigma}^2}{s_y^2}
+\]</span></p>
+<p>という値は <a href="https://ja.wikipedia.org/wiki/決定係数"><strong>決定係数</strong></a> と呼ばれ，データ <span class="math inline">\(y\)</span> の分散 <span class="math inline">\(s_y^2\)</span> のうち「説明された分散」の割合を表す．<a href="#fn1" class="footnote-ref" id="fnref1" role="doc-noteref"><sup>1</sup></a></p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb34"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb34-1"><a href="#cb34-1" aria-hidden="true" tabindex="-1"></a><span class="dv">1</span><span class="sc">-</span>sigma<span class="sc">^</span><span class="dv">2</span><span class="sc">/</span><span class="fu">var</span>(raw_df<span class="sc">$</span>BMI)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] 0.04403279</code></pre>
+</div>
+</div>
+<p>データの変動の <span class="math inline">\(4\%\)</span> しか説明できていないことがわかる．</p>
+</section>
+<section id="ベイズ決定係数" class="level3" data-number="3.3">
+<h3 data-number="3.3" class="anchored" data-anchor-id="ベイズ決定係数"><span class="header-section-number">3.3</span> ベイズ決定係数</h3>
+<p>ベイズ決定係数 <span class="citation" data-cites="Gelman+2019">(<a href="#ref-Gelman+2019" role="doc-biblioref">Andrew Gelman and Vehtari, 2019</a>)</span> は <code>brms</code> パッケージで次のように計算できる：</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb36"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb36-1"><a href="#cb36-1" aria-hidden="true" tabindex="-1"></a><span class="fu">bayes_R2</span>(fit3)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>     Estimate  Est.Error       Q2.5      Q97.5
+R2 0.04734955 0.01373743 0.02254274 0.07643401</code></pre>
+</div>
+</div>
+<p>以上の <span class="math inline">\(R^2\)</span> の議論では係数を点推定して「残差」を議論していたが，モデルのパラメータ（の関数）である以上，ベイズ推定することもできる．</p>
+<p>ベイズ決定係数（の事後予測値）は，事後予測分布からのサンプルを用いて複数回予測値 <span class="math inline">\(\widehat{y}_i\)</span> を計算し， <span class="math display">\[
+R^2_{\texttt{Bayes}}:=\frac{\mathrm{V}[\widehat{y}]}{\mathrm{V}[\widehat{y}]+\sigma^2}
+\]</span> という値で「データの変動のうち説明された割合」を表す．</p>
+</section>
+<section id="aic" class="level3" data-number="3.4">
+<h3 data-number="3.4" class="anchored" data-anchor-id="aic"><span class="header-section-number">3.4</span> AIC</h3>
+<p><span class="citation" data-cites="Akaike74-AIC">(<a href="#ref-Akaike74-AIC" role="doc-biblioref">Akaike, 1974</a>)</span> は次のように定義される： <span class="math display">\[
+\mathtt{AIC}=-2\biggr(\sup_\theta\log p(y|\theta)\biggl)+2p.
+\]</span></p>
+<p>第１項は deviance とも呼ばれ，残差を表す．</p>
+<p>AIC は新たなデータ点が観測された際の，そのデータ点に対するデビアンス（ある種の損失）の推定量となっており，小さいほどよい．</p>
+<p>AIC と同様の推定を，計算機集約的に行う方法に次節の交差検証法がある：</p>
+</section>
+<section id="交差検証と-elpd" class="level3" data-number="3.5">
+<h3 data-number="3.5" class="anchored" data-anchor-id="交差検証と-elpd"><span class="header-section-number">3.5</span> 交差検証と elpd</h3>
+<p>事後予測検証では事後分布と観測を比較したが，よりこの好ましくは新しい（推定に用いていない）データと突き合わせることである．</p>
+<p>LOO (Leave-One-Out) 交差検証 <span class="citation" data-cites="Stone1974">(<a href="#ref-Stone1974" role="doc-biblioref">Stone, 1974</a>)</span> では，データを１つだけ抜いてモデルを推定し，このモデルの予測値と実際の値を比較するモデル検証法である．</p>
+<p><code>brms</code> パッケージでは <a href="https://mc-stan.org/loo/reference/loo-glossary.html"><code>loo</code> パッケージ</a> を内部で利用して高速に計算することができる．</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb38"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb38-1"><a href="#cb38-1" aria-hidden="true" tabindex="-1"></a><span class="fu">loo</span>(fit3)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>
+Computed from 10000 by 839 log-likelihood matrix.
+
+         Estimate   SE
+elpd_loo  -2220.7 26.7
+p_loo         5.6  0.7
+looic      4441.4 53.5
+------
+MCSE of elpd_loo is 0.0.
+MCSE and ESS estimates assume MCMC draws (r_eff in [0.4, 1.0]).
+
+All Pareto k estimates are good (k &lt; 0.7).
+See help('pareto-k-diagnostic') for details.</code></pre>
+</div>
+</div>
+<p>回帰分析において予測値と実際の（省いていた）データの乖離は，AIC を踏襲して事後予測分布のスコア関数で測る <span class="citation" data-cites="Vehtari+2017">(<a href="#ref-Vehtari+2017" role="doc-biblioref">Vehtari et al., 2017, p. 1414</a>)</span>．</p>
+<p>elpd (expected log predictive density) は，LOO 交差検証により得る，（省いていた）データの対数尤度の平均である： <span id="eq-def-elpd"><span class="math display">\[
+\mathrm{elpd}_{\text{loo}}:=\sum_{i=1}^n\log p(y_i|y_{-i})=\sum_{i=1}^n\int p(y_i|\theta)p(\theta|y_{-i})\,d\theta.
+\tag{1}\]</span></span></p>
+<p>この値が大きいほどモデルの予測が良い．一般に elpd は，一度見たことあるデータ点に対する事後予測スコアよりも低くなる．<a href="#fn2" class="footnote-ref" id="fnref2" role="doc-noteref"><sup>2</sup></a> この際の差は <code>p_loo</code> が測っており，乖離が大きすぎるとモデルがデータに過適合していることを表す．</p>
+<p><code>p_loo</code> は有効パラメータ数の（一致）推定量である．今回のモデルには切片項と <code>LAB</code>, <code>LDL</code>, <code>LAB:LDL</code> そして <code>sigma</code> の５つのパラメータがあるが，それより <span class="math inline">\(0.6\)</span> だけ大きい値が出ている．</p>
+<p>最後の列は情報量規準のスケールにしたものである： <span class="math display">\[
+\mathtt{looic}=-2\times\mathrm{elpd}_{\text{loo}}.
+\]</span></p>
+<p>一般に LOO-CV は計算が大変であるが，<code>loo</code> パッケージは Pareto Smoothed Importance Sampling (PSIS) <span class="citation" data-cites="Vehtari+2015">(<a href="#ref-Vehtari+2015" role="doc-biblioref">Vehtari et al., 2024</a>)</span> を用いて高速に計算している．</p>
+<p><span class="math inline">\(k&gt;0.7\)</span> の場合はこれがうまくいっていないことを示唆する．この下で <span class="math inline">\(\mathtt{p_loo}&gt;p\)</span> はモデルの誤特定を示唆する．</p>
+</section>
+<section id="sec-posterior-predictive-score" class="level3" data-number="3.6">
+<h3 data-number="3.6" class="anchored" data-anchor-id="sec-posterior-predictive-score"><span class="header-section-number">3.6</span> 事後予測スコアによるモデル比較</h3>
+<p><code>brms</code> パッケージでは <code>loo_compare</code> 関数で２つのモデルの elpd スコアを比較できる：</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb40"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb40-1"><a href="#cb40-1" aria-hidden="true" tabindex="-1"></a><span class="fu">loo_compare</span>(<span class="fu">loo</span>(fit1), <span class="fu">loo</span>(fit2))</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>     elpd_diff se_diff
+fit2  0.0       0.0   
+fit1 -0.7       2.1   </code></pre>
+</div>
+</div>
+<p><code>elpd_diff</code> の値は標準偏差と比べて大変に小さい．交差検証の観点からは，<code>LDL</code> の追加は BMI の予測の観点から全く違いがないことがわかる．</p>
+</section>
+<section id="ベイズワークフロー" class="level3" data-number="3.7">
+<h3 data-number="3.7" class="anchored" data-anchor-id="ベイズワークフロー"><span class="header-section-number">3.7</span> ベイズワークフロー</h3>
+<p>この elpd を基本としたモデルの比較は極めて強力である．</p>
+<p>線型モデルが適切な場合，適切な説明変数を新たに作ったり，不要な説明変数を除去して推定を安定化させることで，最適な予測力を持つ線型モデルが特定できる．</p>
+<p><span class="citation" data-cites="Gelman-Hill-Vehtari2020">(<a href="#ref-Gelman-Hill-Vehtari2020" role="doc-biblioref">Gelman et al., 2020, p. 206</a>)</span> などの解析例も参照．</p>
+<p>その際に elpd は，事後予測分布のプロットを見るという視覚的な方法よりも定量的な指標として大活躍することになる．</p>
+<p>しかし時には線型性の仮定が不適切であるという仮説・結論に行き着く場合もある．</p>
+</section>
+</section>
+<section id="非線型性への憧憬" class="level2" data-number="4">
+<h2 data-number="4" class="anchored" data-anchor-id="非線型性への憧憬"><span class="header-section-number">4</span> 非線型性への憧憬</h2>
+<section id="はじめに-2" class="level3" data-number="4.1">
+<h3 data-number="4.1" class="anchored" data-anchor-id="はじめに-2"><span class="header-section-number">4.1</span> はじめに</h3>
+<p>LAB による BMI への回帰の残差には，左右の非対称性が見られる <a href="#sec-pp-check1" class="quarto-xref">2.2</a>．</p>
+<p>そして更なる変数 LDL の追加は予測の観点では特に影響がないことがわかった <a href="#sec-posterior-predictive-score" class="quarto-xref">3.6</a>．</p>
+<p>そこでここでは手軽に非線型性を取り入れる方法として，データを変換することを考える．</p>
+<p>第 <a href="#sec-standardization" class="quarto-xref">2.4</a> 節でデータを標準化すると回帰モデルの係数の解釈が容易になることみた．</p>
+<p>しかしデータの線型変換は線型回帰モデルを変えず，推定には何の影響も与えない．</p>
+<p>そこでここでは非線型な変換に注目する．</p>
+</section>
+<section id="被説明変数の対数変換" class="level3" data-number="4.2">
+<h3 data-number="4.2" class="anchored" data-anchor-id="被説明変数の対数変換"><span class="header-section-number">4.2</span> 被説明変数の対数変換</h3>
+<p>線型回帰モデリングにおける最大の仮定は，説明変数の加法性と，<span class="math inline">\(y\)</span> への効果の線型性である： <span class="math display">\[
+y=\beta_0+\beta_1x_1+\beta_2x_2+\cdots.
+\]</span></p>
+<p>LAB や LDL の BMI への影響が線型であると見るのは相当横暴な仮定である．LAB と LDL が両方高いことが相乗的に BMI を高めるシナリオの方があり得そうである．</p>
+<p>BMI も LAB も LDL も正の値しか取らないこともあり，対数変換を考えることは良い第一歩だろう．</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb42"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb42-1"><a href="#cb42-1" aria-hidden="true" tabindex="-1"></a>model1_log <span class="ot">&lt;-</span> <span class="fu">update</span>(model1, <span class="fu">log</span>(BMI) <span class="sc">~</span> LAB)</span>
+<span id="cb42-2"><a href="#cb42-2" aria-hidden="true" tabindex="-1"></a>fit1_log <span class="ot">&lt;-</span> <span class="fu">brm</span>(</span>
+<span id="cb42-3"><a href="#cb42-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">formula =</span> model1_log,</span>
+<span id="cb42-4"><a href="#cb42-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">data =</span> raw_df,</span>
+<span id="cb42-5"><a href="#cb42-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">chains =</span> <span class="dv">4</span>, <span class="at">iter =</span> <span class="dv">5000</span>, <span class="at">cores =</span> <span class="dv">4</span></span>
+<span id="cb42-6"><a href="#cb42-6" aria-hidden="true" tabindex="-1"></a>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb43"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb43-1"><a href="#cb43-1" aria-hidden="true" tabindex="-1"></a>res <span class="ot">&lt;-</span> <span class="fu">residuals</span>(fit1_log)</span>
+<span id="cb43-2"><a href="#cb43-2" aria-hidden="true" tabindex="-1"></a><span class="fu">plot</span>(raw_df<span class="sc">$</span>LAB, res[,<span class="dv">1</span>], <span class="at">xlab=</span><span class="st">"LAB"</span>, <span class="at">ylab=</span><span class="st">"Residuals (on log scale)"</span>)</span>
+<span id="cb43-3"><a href="#cb43-3" aria-hidden="true" tabindex="-1"></a><span class="fu">abline</span>(<span class="dv">0</span>,<span class="dv">0</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="BayesRegression_files/figure-html/unnamed-chunk-42-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>残差プロットを見ると，元のスケールでの線型回帰 <a href="#fig-fit1-res" class="quarto-xref">図&nbsp;2</a> と比べて非対称性は軽減している．</p>
+<!-- 
+
+
+::: {.cell}
+
+```{.r .cell-code}
+pp_check(fit1_log, ndraws = 100)
+```
+
+::: {.cell-output-display}
+![](BayesRegression_files/figure-html/unnamed-chunk-43-1.png){width=672}
+:::
+:::
+
+
+-->
+<div class="cell">
+<div class="sourceCode cell-code" id="cb44"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb44-1"><a href="#cb44-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(bayesplot)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb45"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb45-1"><a href="#cb45-1" aria-hidden="true" tabindex="-1"></a>yrep <span class="ot">&lt;-</span> <span class="fu">posterior_predict</span>(fit1_log, <span class="at">ndraws =</span> <span class="dv">100</span>)</span>
+<span id="cb45-2"><a href="#cb45-2" aria-hidden="true" tabindex="-1"></a>p1_log <span class="ot">&lt;-</span> <span class="fu">ppc_dens_overlay</span>(raw_df<span class="sc">$</span>BMI, <span class="fu">exp</span>(yrep))</span>
+<span id="cb45-3"><a href="#cb45-3" aria-hidden="true" tabindex="-1"></a><span class="fu">grid.arrange</span>(p1, p1_log, <span class="at">nrow=</span><span class="dv">1</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="BayesRegression_files/figure-html/unnamed-chunk-45-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>事後予測分布も改善しているのがわかる．</p>
+</section>
+<section id="変換前後のモデルの比較jacobian-の補正" class="level3" data-number="4.3">
+<h3 data-number="4.3" class="anchored" data-anchor-id="変換前後のモデルの比較jacobian-の補正"><span class="header-section-number">4.3</span> 変換前後のモデルの比較：Jacobian の補正</h3>
+<p>ただし，説明変数を対数スケールに変換してしまったので，直接 LOO スコアを比較することはできないことに注意する：</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb46"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb46-1"><a href="#cb46-1" aria-hidden="true" tabindex="-1"></a>loo_fit1 <span class="ot">&lt;-</span> <span class="fu">loo</span>(fit1)</span>
+<span id="cb46-2"><a href="#cb46-2" aria-hidden="true" tabindex="-1"></a>loo_fit1_log <span class="ot">&lt;-</span> <span class="fu">loo</span>(fit1_log)</span>
+<span id="cb46-3"><a href="#cb46-3" aria-hidden="true" tabindex="-1"></a><span class="fu">loo_compare</span>(loo_fit1, loo_fit1_log)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Warning: Not all models have the same y variable. ('yhash' attributes do not
+match)</code></pre>
+</div>
+<div class="cell-output cell-output-stdout">
+<pre><code>         elpd_diff se_diff
+fit1_log     0.0       0.0
+fit1     -2656.8       8.2</code></pre>
+</div>
+</div>
+<p>実際，<code>fit1</code> の elpd が <span class="math inline">\(-2211\)</span> であるのに対し，<code>fit1_log</code> は <span class="math inline">\(426\)</span> とスケールが全く違う：</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb49"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb49-1"><a href="#cb49-1" aria-hidden="true" tabindex="-1"></a>loo_fit1_log</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>
+Computed from 10000 by 839 log-likelihood matrix.
+
+         Estimate   SE
+elpd_loo    435.6 21.8
+p_loo         3.0  0.3
+looic      -871.3 43.6
+------
+MCSE of elpd_loo is 0.0.
+MCSE and ESS estimates assume MCMC draws (r_eff in [0.6, 1.1]).
+
+All Pareto k estimates are good (k &lt; 0.7).
+See help('pareto-k-diagnostic') for details.</code></pre>
+</div>
+</div>
+<p>しかし elpd の定義 (<a href="#eq-def-elpd" class="quarto-xref">1</a>) を見ると，<span class="math inline">\(y_i\)</span> の密度変換をするために，Jacobian の値を加えれば良いことがわかる．</p>
+<p>それぞれの項は <code>loo(fit1_log)$pointwise[,1]</code> に格納されている：</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb51"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb51-1"><a href="#cb51-1" aria-hidden="true" tabindex="-1"></a><span class="fu">sum</span>(loo_fit1_log<span class="sc">$</span>pointwise[,<span class="dv">1</span>])</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] 435.6273</code></pre>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb53"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb53-1"><a href="#cb53-1" aria-hidden="true" tabindex="-1"></a>loo_fit1_Jacobian <span class="ot">&lt;-</span> loo_fit1_log</span>
+<span id="cb53-2"><a href="#cb53-2" aria-hidden="true" tabindex="-1"></a>loo_fit1_Jacobian<span class="sc">$</span>pointwise[,<span class="dv">1</span>] <span class="ot">&lt;-</span> loo_fit1_log<span class="sc">$</span>pointwise[,<span class="dv">1</span>] <span class="sc">-</span> <span class="fu">log</span>(raw_df<span class="sc">$</span>BMI)</span>
+<span id="cb53-3"><a href="#cb53-3" aria-hidden="true" tabindex="-1"></a><span class="fu">sum</span>(loo_fit1_Jacobian<span class="sc">$</span>pointwise[,<span class="dv">1</span>])</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] -2189.131</code></pre>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb55"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb55-1"><a href="#cb55-1" aria-hidden="true" tabindex="-1"></a><span class="fu">loo_compare</span>(loo_fit1_Jacobian, loo_fit1)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Warning: Not all models have the same y variable. ('yhash' attributes do not
+match)</code></pre>
+</div>
+<div class="cell-output cell-output-stdout">
+<pre><code>         elpd_diff se_diff
+fit1_log   0.0       0.0  
+fit1     -32.0       6.7  </code></pre>
+</div>
+</div>
+<div class="callout callout-style-default callout-note no-icon callout-titled" title="背景">
+<div class="callout-header d-flex align-content-center" data-bs-toggle="collapse" data-bs-target=".callout-1-contents" aria-controls="callout-1" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon no-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+背景
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-1" class="callout-1-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p><span class="math inline">\(x\)</span> を BMI，<span class="math inline">\(y:=\log x\)</span> とする．<code>fit1_log</code> の elpd は <span class="math display">\[
+\log p(y)
+\]</span> によって計算されているところを，変数変換 <span class="math display">\[
+p(y)\,dy=\frac{p\left(\log x\right)}{x}\,dx
+\]</span> を施すことで <span class="math display">\[
+\log p(y)\mapsto\log p(\log x)-\log x
+\]</span> という関係を得る．</p>
+<p>左辺が <code>fit1_log</code> の elpd のスケールであり，右辺の <span class="math inline">\(\log p(\log x)\)</span> の部分が <code>fit1</code> の elpd のスケールである．<span class="math inline">\(-\log x\)</span> の Jacobian に対応する部分を加える必要がある．</p>
+</div>
+</div>
+</div>
+<p>被説明変数に対数変換を施すことで，モデルの予測性能が改善したことがわかる．</p>
+</section>
+<section id="説明変数の対数変換log-log-モデル" class="level3" data-number="4.4">
+<h3 data-number="4.4" class="anchored" data-anchor-id="説明変数の対数変換log-log-モデル"><span class="header-section-number">4.4</span> 説明変数の対数変換：log-log モデル</h3>
+<p>同様に説明変数にも対数変換を施すことができる．</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb58"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb58-1"><a href="#cb58-1" aria-hidden="true" tabindex="-1"></a>model1_loglog <span class="ot">&lt;-</span> <span class="fu">update</span>(model1_log, <span class="fu">log</span>(BMI) <span class="sc">~</span> <span class="fu">log</span>(LAB))</span>
+<span id="cb58-2"><a href="#cb58-2" aria-hidden="true" tabindex="-1"></a>fit1_loglog <span class="ot">&lt;-</span> <span class="fu">brm</span>(</span>
+<span id="cb58-3"><a href="#cb58-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">formula =</span> model1_loglog,</span>
+<span id="cb58-4"><a href="#cb58-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">data =</span> raw_df,</span>
+<span id="cb58-5"><a href="#cb58-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">chains =</span> <span class="dv">4</span>, <span class="at">iter =</span> <span class="dv">5000</span>, <span class="at">cores =</span> <span class="dv">4</span></span>
+<span id="cb58-6"><a href="#cb58-6" aria-hidden="true" tabindex="-1"></a>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb59"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb59-1"><a href="#cb59-1" aria-hidden="true" tabindex="-1"></a>yrep <span class="ot">&lt;-</span> <span class="fu">posterior_predict</span>(fit1_loglog, <span class="at">ndraws =</span> <span class="dv">100</span>)</span>
+<span id="cb59-2"><a href="#cb59-2" aria-hidden="true" tabindex="-1"></a>p1_loglog <span class="ot">&lt;-</span> <span class="fu">ppc_dens_overlay</span>(raw_df<span class="sc">$</span>BMI, <span class="fu">exp</span>(yrep))</span>
+<span id="cb59-3"><a href="#cb59-3" aria-hidden="true" tabindex="-1"></a><span class="fu">grid.arrange</span>(p1_log, p1_loglog, <span class="at">nrow=</span><span class="dv">1</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="BayesRegression_files/figure-html/unnamed-chunk-52-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>予測性能はわずかに悪化していることがわかる：</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb60"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb60-1"><a href="#cb60-1" aria-hidden="true" tabindex="-1"></a><span class="fu">loo_compare</span>(<span class="fu">loo</span>(fit1_log), <span class="fu">loo</span>(fit1_loglog))</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>            elpd_diff se_diff
+fit1_log     0.0       0.0   
+fit1_loglog -1.8       1.1   </code></pre>
+</div>
+</div>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb62"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb62-1"><a href="#cb62-1" aria-hidden="true" tabindex="-1"></a><span class="fu">median</span>(<span class="fu">loo_R2</span>(fit1_log))</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] 0.02481491</code></pre>
+</div>
+<div class="sourceCode cell-code" id="cb64"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb64-1"><a href="#cb64-1" aria-hidden="true" tabindex="-1"></a><span class="fu">median</span>(<span class="fu">loo_R2</span>(fit1_loglog))</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] 0.02229489</code></pre>
+</div>
+</div>
+<p>しかし log-log モデルの係数は弾力性 (elasticity) としての解釈ができることもあり，解釈性の観点から選好されることがある <span class="citation" data-cites="Gelman-Hill-Vehtari2020">(<a href="#ref-Gelman-Hill-Vehtari2020" role="doc-biblioref">Gelman et al., 2020, p. 195</a>)</span>．</p>
+</section>
+<section id="離散変数化" class="level3" data-number="4.5">
+<h3 data-number="4.5" class="anchored" data-anchor-id="離散変数化"><span class="header-section-number">4.5</span> 離散変数化</h3>
+<p>離散変数の扱いは連続変数よりも難しくなる．基本的に一般化線型モデルの枠組みが必要になる．</p>
+<div id="listing-lst-embedding" class="listing quarto-float quarto-listing quarto-listing-container-grid">
+<div class="list grid quarto-listing-cols-1">
+<div class="g-col-1" data-index="0" data-categories="Bayesian Statistics,Statistics" data-listing-date-sort="1733331600000" data-listing-file-modified-sort="1796276119775" data-listing-date-modified-sort="1735405200000" data-listing-reading-time-sort="2" data-listing-word-count-sort="382">
+<a href="../../../posts/2024/Survey/BDA2.html" class="quarto-grid-link">
+<div class="quarto-grid-item card h-100 card-center">
+<p class="card-img-top">
+<img src="../../../posts/2024/Survey/Files/BayesianWorkflow.svg" class="thumbnail-image card-img" style="height: 150px;">
+</p>
+<div class="card-body post-contents">
+<h5 class="no-anchor card-title listing-title">
+ベイズデータ解析６
+</h5>
+<div class="card-subtitle listing-subtitle">
+応答が質的変数の場合
+</div>
+<div class="card-attribution card-text-small end">
+<div class="listing-date">
+2024-12-05
+</div>
+</div>
+</div>
+</div>
+</a>
+</div>
+</div>
+<div class="listing-no-matching d-none">
+No matching items
+</div>
+</div>
+<p>しかし連続変数間の関数関係が複雑だと思われる場合，ノンパラメトリック手法を求める前に，変数を離散化して解析することも得るものが大きい場合が多い．</p>
+<p>このような設定は，離散変数を扱う積極的な理由になる．非線型性を扱うために設定を簡略化するのである．</p>
+</section>
+</section>
+<section id="おわりに" class="level2" data-number="5">
+<h2 data-number="5" class="anchored" data-anchor-id="おわりに"><span class="header-section-number">5</span> おわりに</h2>
+<p>BMI を LAB と LDL から予測する問題を，線型回帰モデルから始めた．</p>
+<p>交差項を追加することで，LDL が違う群に対して LAB がどう変わるかの層別の違いを見ることができる．</p>
+<p>事後予測分布によるモデルのチェックは残差プロットと同様に，極めて手軽かつ有力なモデル検証の方法である．</p>
+<p>これにより関数関係の非線型性が疑われたため，被説明変数 BMI に対して対数変換を施して線型回帰をすると，予測性能の改善が見られた．</p>
+<p>事後予測分布のプロットだけでなく，その「よさ」の定量的な指標として交差検証による事後予測スコア elpd <span class="citation" data-cites="Vehtari+2017">(<a href="#ref-Vehtari+2017" role="doc-biblioref">Vehtari et al., 2017</a>)</span> があることを学んだ．</p>
+<div id="listing-lst-embedding2" class="listing quarto-float quarto-listing quarto-listing-container-grid">
+<div class="list grid quarto-listing-cols-1">
+<div class="g-col-1" data-index="0" data-categories="Bayesian Statistics,Statistics,R" data-listing-date-sort="1733763600000" data-listing-file-modified-sort="1796276119777" data-listing-date-modified-sort="1735923600000" data-listing-reading-time-sort="4" data-listing-word-count-sort="723">
+<a href="../../../posts/2024/TransDimensionalModels/BayesSelection.html" class="quarto-grid-link">
+<div class="quarto-grid-item card h-100 card-center">
+<p class="card-img-top"><img src="Files/elpd.svg" style="height: 150px;"  class="thumbnail-image card-img"/></p>
+<div class="card-body post-contents">
+<h5 class="no-anchor card-title listing-title">
+ベイズ変数選択
+</h5>
+<div class="card-subtitle listing-subtitle">
+BMI データの重線型回帰を題材として
+</div>
+<div class="card-attribution card-text-small end">
+<div class="listing-date">
+2024-12-10
+</div>
+</div>
+</div>
+</div>
+</a>
+</div>
+</div>
+<div class="listing-no-matching d-none">
+No matching items
+</div>
+</div>
+</section>
+
+
+
+<div id="quarto-appendix" class="default"><section id="文献紹介" class="level2 appendix" data-number="6"><h2 class="anchored quarto-appendix-heading"><span class="header-section-number">6</span> 文献紹介</h2><div class="quarto-appendix-contents">
+
+<p><span class="citation" data-cites="Gelman-Hill-Vehtari2020">(10 節 <a href="#ref-Gelman-Hill-Vehtari2020" role="doc-biblioref">Gelman et al., 2020</a>)</span> に線型重回帰モデルにおいて，係数の解釈法が丁寧に解説されている．</p>
+<p><span class="citation" data-cites="Gelman-Hill-Vehtari2020">(11 節 <a href="#ref-Gelman-Hill-Vehtari2020" role="doc-biblioref">Gelman et al., 2020</a>)</span> はモデルの検証法を扱っている．</p>
+<p><span class="citation" data-cites="Gelman-Hill-Vehtari2020">(<a href="#ref-Gelman-Hill-Vehtari2020" role="doc-biblioref">Gelman et al., 2020</a>)</span> では基本的に <code>rstanarm</code> パッケージを用いているが，本稿では <code>brms</code> パッケージを用いた．</p>
+
+
+
+
+</div></section><section class="quarto-appendix-contents" role="doc-bibliography" id="quarto-bibliography"><h2 class="anchored quarto-appendix-heading">References</h2><div id="refs" class="references csl-bib-body hanging-indent" role="list">
+<div id="ref-Akaike74-AIC" class="csl-entry" role="listitem">
+Akaike, H. (1974). <a href="https://doi.org/10.1109/TAC.1974.1100705">A new look at the statistical model identification</a>. <em>IEEE Transaction on Automatic Control</em>, <em>19</em>(6), 716–723.
+</div>
+<div id="ref-Gelman+2019" class="csl-entry" role="listitem">
+Andrew Gelman, J. G., Ben Goodrich, and Vehtari, A. (2019). <a href="https://doi.org/10.1080/00031305.2018.1549100">R-squared for bayesian regression models</a>. <em>The American Statistician</em>, <em>73</em>(3), 307–309.
+</div>
+<div id="ref-Gelman-Hill-Vehtari2020" class="csl-entry" role="listitem">
+Gelman, A., Hill, J., and Vehtari, A. (2020). <em><a href="https://avehtari.github.io/ROS-Examples/">Regression and other stories</a></em>. Cambridge University Press.
+</div>
+<div id="ref-Mudholkar2014" class="csl-entry" role="listitem">
+Mudholkar, G. S. (2014). <a href="https://doi.org/10.1002/9781118445112.stat00641">Multiple correlation coefficient</a>. In <em>Wiley StatsRef: Statistics reference online</em>. John Wiley &amp; Sons, Ltd.
+</div>
+<div id="ref-Olkin-Pratt58-UMVestimator-CorrelationCoefficient" class="csl-entry" role="listitem">
+Olkin, I., and Pratt, J. W. (1958). Unbiased estimation of certain correlation coefficients. <em>The Annals of Mathematical Statistics</em>, <em>29</em>(1), 201–211.
+</div>
+<div id="ref-Stone1974" class="csl-entry" role="listitem">
+Stone, M. (1974). <a href="http://www.jstor.org/stable/2984809">Cross-validatory choice and assessment of statistical predictions</a>. <em>Journal of the Royal Statistical Society. Series B (Methodological)</em>, <em>36</em>(2), 111–147.
+</div>
+<div id="ref-Vehtari+2017" class="csl-entry" role="listitem">
+Vehtari, A., Gelman, A., and Gabry, J. (2017). <a href="https://doi.org/10.1007/s11222-016-9696-4">Practical bayesian model evaluation using leave-one-out cross-validation and WAIC</a>. <em>Statistics and Computing</em>, <em>27</em>(5), 1413–1432.
+</div>
+<div id="ref-Vehtari+2015" class="csl-entry" role="listitem">
+Vehtari, A., Simpson, D., Gelman, A., Yao, Y., and Gabry, J. (2024). <a href="https://arxiv.org/abs/1507.02646">Pareto smoothed importance sampling</a>.
+</div>
+</div></section><section id="footnotes" class="footnotes footnotes-end-of-document" role="doc-endnotes"><h2 class="anchored quarto-appendix-heading">Footnotes</h2>
+
+<ol>
+<li id="fn1"><p>決定係数は，回帰が OLS 推定量により推定された場合には <span class="math inline">\(Y\)</span> と説明変数のベクトル <span class="math inline">\(X\)</span> との間の <strong>重相関係数</strong> とも一致する <span class="citation" data-cites="Mudholkar2014">(<a href="#ref-Mudholkar2014" role="doc-biblioref">Mudholkar, 2014</a>)</span>．<span class="citation" data-cites="Gelman-Hill-Vehtari2020">(<a href="#ref-Gelman-Hill-Vehtari2020" role="doc-biblioref">Gelman et al., 2020, p. 168</a>)</span> も参照．一般に決定係数は母集団の多重相関係数の一致推定量だと見れる．こうみた場合のバイアスを低減・脱離した値に，自由度調整済み決定係数，<span class="citation" data-cites="Olkin-Pratt58-UMVestimator-CorrelationCoefficient">(<a href="#ref-Olkin-Pratt58-UMVestimator-CorrelationCoefficient" role="doc-biblioref">Olkin and Pratt, 1958</a>)</span> 推定量などが存在する．<a href="#fnref1" class="footnote-back" role="doc-backlink">↩︎</a></p></li>
+<li id="fn2"><p>訓練に用いたデータ点に関する事後予測スコアはdeviance と関係があり，<span class="math inline">\(-2\)</span> を乗じたものは deviance と同じスケールになる <span class="citation" data-cites="Gelman-Hill-Vehtari2020">(<a href="#ref-Gelman-Hill-Vehtari2020" role="doc-biblioref">Gelman et al., 2020, p. 174</a>)</span>, <span class="citation" data-cites="Vehtari+2017">(<a href="#ref-Vehtari+2017" role="doc-biblioref">Vehtari et al., 2017, p. 1427</a>)</span>．AIC は deviance から <span class="math inline">\(2p\)</span> を引いたものである <span class="citation" data-cites="Gelman-Hill-Vehtari2020">(<a href="#ref-Gelman-Hill-Vehtari2020" role="doc-biblioref">Gelman et al., 2020, p. 175</a>)</span>．<a href="#fnref2" class="footnote-back" role="doc-backlink">↩︎</a></p></li>
+</ol>
+</section></div></main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+window.document.addEventListener("DOMContentLoaded", function (event) {
+  const toggleBodyColorMode = (bsSheetEl) => {
+    const mode = bsSheetEl.getAttribute("data-mode");
+    const bodyEl = window.document.querySelector("body");
+    if (mode === "dark") {
+      bodyEl.classList.add("quarto-dark");
+      bodyEl.classList.remove("quarto-light");
+    } else {
+      bodyEl.classList.add("quarto-light");
+      bodyEl.classList.remove("quarto-dark");
+    }
+  }
+  const toggleBodyColorPrimary = () => {
+    const bsSheetEl = window.document.querySelector("link#quarto-bootstrap");
+    if (bsSheetEl) {
+      toggleBodyColorMode(bsSheetEl);
+    }
+  }
+  toggleBodyColorPrimary();  
+  const icon = "";
+  const anchorJS = new window.AnchorJS();
+  anchorJS.options = {
+    placement: 'right',
+    icon: icon
+  };
+  anchorJS.add('.anchored');
+  const isCodeAnnotation = (el) => {
+    for (const clz of el.classList) {
+      if (clz.startsWith('code-annotation-')) {                     
+        return true;
+      }
+    }
+    return false;
+  }
+  const clipboard = new window.ClipboardJS('.code-copy-button', {
+    text: function(trigger) {
+      const codeEl = trigger.previousElementSibling.cloneNode(true);
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+  });
+  clipboard.on('success', function(e) {
+    // button target
+    const button = e.trigger;
+    // don't keep focus
+    button.blur();
+    // flash "checked"
+    button.classList.add('code-copy-button-checked');
+    var currentTitle = button.getAttribute("title");
+    button.setAttribute("title", "Copied!");
+    let tooltip;
+    if (window.bootstrap) {
+      button.setAttribute("data-bs-toggle", "tooltip");
+      button.setAttribute("data-bs-placement", "left");
+      button.setAttribute("data-bs-title", "Copied!");
+      tooltip = new bootstrap.Tooltip(button, 
+        { trigger: "manual", 
+          customClass: "code-copy-button-tooltip",
+          offset: [0, -8]});
+      tooltip.show();    
+    }
+    setTimeout(function() {
+      if (tooltip) {
+        tooltip.hide();
+        button.removeAttribute("data-bs-title");
+        button.removeAttribute("data-bs-toggle");
+        button.removeAttribute("data-bs-placement");
+      }
+      button.setAttribute("title", currentTitle);
+      button.classList.remove('code-copy-button-checked');
+    }, 1000);
+    // clear code selection
+    e.clearSelection();
+  });
+    var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+    var mailtoRegex = new RegExp(/^mailto:/);
+      var filterRegex = new RegExp("https:\/\/162348\.github\.io\/");
+    var isInternal = (href) => {
+        return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+    }
+    // Inspect non-navigation links and adorn them if external
+ 	var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool)');
+    for (var i=0; i<links.length; i++) {
+      const link = links[i];
+      if (!isInternal(link.href)) {
+        // undo the damage that might have been done by quarto-nav.js in the case of
+        // links that we want to consider external
+        if (link.dataset.originalHref !== undefined) {
+          link.href = link.dataset.originalHref;
+        }
+      }
+    }
+  function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+    const config = {
+      allowHTML: true,
+      maxWidth: 500,
+      delay: 100,
+      arrow: false,
+      appendTo: function(el) {
+          return el.parentElement;
+      },
+      interactive: true,
+      interactiveBorder: 10,
+      theme: 'quarto',
+      placement: 'bottom-start',
+    };
+    if (contentFn) {
+      config.content = contentFn;
+    }
+    if (onTriggerFn) {
+      config.onTrigger = onTriggerFn;
+    }
+    if (onUntriggerFn) {
+      config.onUntrigger = onUntriggerFn;
+    }
+    window.tippy(el, config); 
+  }
+  const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+  for (var i=0; i<noterefs.length; i++) {
+    const ref = noterefs[i];
+    tippyHover(ref, function() {
+      // use id or data attribute instead here
+      let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+      try { href = new URL(href).hash; } catch {}
+      const id = href.replace(/^#\/?/, "");
+      const note = window.document.getElementById(id);
+      if (note) {
+        return note.innerHTML;
+      } else {
+        return "";
+      }
+    });
+  }
+  const xrefs = window.document.querySelectorAll('a.quarto-xref');
+  const processXRef = (id, note) => {
+    // Strip column container classes
+    const stripColumnClz = (el) => {
+      el.classList.remove("page-full", "page-columns");
+      if (el.children) {
+        for (const child of el.children) {
+          stripColumnClz(child);
+        }
+      }
+    }
+    stripColumnClz(note)
+    if (id === null || id.startsWith('sec-')) {
+      // Special case sections, only their first couple elements
+      const container = document.createElement("div");
+      if (note.children && note.children.length > 2) {
+        container.appendChild(note.children[0].cloneNode(true));
+        for (let i = 1; i < note.children.length; i++) {
+          const child = note.children[i];
+          if (child.tagName === "P" && child.innerText === "") {
+            continue;
+          } else {
+            container.appendChild(child.cloneNode(true));
+            break;
+          }
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(container);
+        }
+        return container.innerHTML
+      } else {
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        return note.innerHTML;
+      }
+    } else {
+      // Remove any anchor links if they are present
+      const anchorLink = note.querySelector('a.anchorjs-link');
+      if (anchorLink) {
+        anchorLink.remove();
+      }
+      if (window.Quarto?.typesetMath) {
+        window.Quarto.typesetMath(note);
+      }
+      // TODO in 1.5, we should make sure this works without a callout special case
+      if (note.classList.contains("callout")) {
+        return note.outerHTML;
+      } else {
+        return note.innerHTML;
+      }
+    }
+  }
+  for (var i=0; i<xrefs.length; i++) {
+    const xref = xrefs[i];
+    tippyHover(xref, undefined, function(instance) {
+      instance.disable();
+      let url = xref.getAttribute('href');
+      let hash = undefined; 
+      if (url.startsWith('#')) {
+        hash = url;
+      } else {
+        try { hash = new URL(url).hash; } catch {}
+      }
+      if (hash) {
+        const id = hash.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note !== null) {
+          try {
+            const html = processXRef(id, note.cloneNode(true));
+            instance.setContent(html);
+          } finally {
+            instance.enable();
+            instance.show();
+          }
+        } else {
+          // See if we can fetch this
+          fetch(url.split('#')[0])
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.getElementById(id);
+            if (note !== null) {
+              const html = processXRef(id, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      } else {
+        // See if we can fetch a full url (with no hash to target)
+        // This is a special case and we should probably do some content thinning / targeting
+        fetch(url)
+        .then(res => res.text())
+        .then(html => {
+          const parser = new DOMParser();
+          const htmlDoc = parser.parseFromString(html, "text/html");
+          const note = htmlDoc.querySelector('main.content');
+          if (note !== null) {
+            // This should only happen for chapter cross references
+            // (since there is no id in the URL)
+            // remove the first header
+            if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+              note.children[0].remove();
+            }
+            const html = processXRef(null, note);
+            instance.setContent(html);
+          } 
+        }).finally(() => {
+          instance.enable();
+          instance.show();
+        });
+      }
+    }, function(instance) {
+    });
+  }
+      let selectedAnnoteEl;
+      const selectorForAnnotation = ( cell, annotation) => {
+        let cellAttr = 'data-code-cell="' + cell + '"';
+        let lineAttr = 'data-code-annotation="' +  annotation + '"';
+        const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+        return selector;
+      }
+      const selectCodeLines = (annoteEl) => {
+        const doc = window.document;
+        const targetCell = annoteEl.getAttribute("data-target-cell");
+        const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+        const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+        const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+        const lineIds = lines.map((line) => {
+          return targetCell + "-" + line;
+        })
+        let top = null;
+        let height = null;
+        let parent = null;
+        if (lineIds.length > 0) {
+            //compute the position of the single el (top and bottom and make a div)
+            const el = window.document.getElementById(lineIds[0]);
+            top = el.offsetTop;
+            height = el.offsetHeight;
+            parent = el.parentElement.parentElement;
+          if (lineIds.length > 1) {
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+            height = bottom - top;
+          }
+          if (top !== null && height !== null && parent !== null) {
+            // cook up a div (if necessary) and position it 
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            div.style.top = top - 2 + "px";
+            div.style.height = height + 4 + "px";
+            div.style.left = 0;
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            gutterDiv.style.top = top - 2 + "px";
+            gutterDiv.style.height = height + 4 + "px";
+          }
+          selectedAnnoteEl = annoteEl;
+        }
+      };
+      const unselectCodeLines = () => {
+        const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+        elementsIds.forEach((elId) => {
+          const div = window.document.getElementById(elId);
+          if (div) {
+            div.remove();
+          }
+        });
+        selectedAnnoteEl = undefined;
+      };
+        // Handle positioning of the toggle
+    window.addEventListener(
+      "resize",
+      throttle(() => {
+        elRect = undefined;
+        if (selectedAnnoteEl) {
+          selectCodeLines(selectedAnnoteEl);
+        }
+      }, 10)
+    );
+    function throttle(fn, ms) {
+    let throttle = false;
+    let timer;
+      return (...args) => {
+        if(!throttle) { // first call gets through
+            fn.apply(this, args);
+            throttle = true;
+        } else { // all the others get throttled
+            if(timer) clearTimeout(timer); // cancel #2
+            timer = setTimeout(() => {
+              fn.apply(this, args);
+              timer = throttle = false;
+            }, ms);
+        }
+      };
+    }
+      const annoteTargets = window.document.querySelectorAll('.code-annotation-anchor');
+      for (let i=0; i<annoteTargets.length; i++) {
+        const annoteTarget = annoteTargets[i];
+        const targetCell = annoteTarget.getAttribute("data-target-cell");
+        const targetAnnotation = annoteTarget.getAttribute("data-target-annotation");
+        const contentFn = () => {
+          const content = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          if (content) {
+            const tipContent = content.cloneNode(true);
+            tipContent.classList.add("code-annotation-tip-content");
+            return tipContent.outerHTML;
+          }
+        }
+        const config = {
+          allowHTML: true,
+          content: contentFn,
+          onShow: (instance) => {
+            selectCodeLines(instance.reference);
+            instance.reference.classList.add('code-annotation-active');
+            window.tippy.hideAll();
+          },
+          onHide: (instance) => {
+            unselectCodeLines();
+            instance.reference.classList.remove('code-annotation-active');
+          },
+          maxWidth: 300,
+          delay: [50, 0],
+          duration: [200, 0],
+          offset: [5, 10],
+          arrow: true,
+          trigger: 'click',
+          appendTo: function(el) {
+            return el.parentElement.parentElement.parentElement;
+          },
+          interactive: true,
+          interactiveBorder: 10,
+          theme: 'quarto',
+          placement: 'right',
+          positionFixed: true,
+          popperOptions: {
+            modifiers: [
+            {
+              name: 'flip',
+              options: {
+                flipVariations: false, // true by default
+                allowedAutoPlacements: ['right'],
+                fallbackPlacements: ['right', 'top', 'top-start', 'top-end', 'bottom', 'bottom-start', 'bottom-end', 'left'],
+              },
+            },
+            {
+              name: 'preventOverflow',
+              options: {
+                mainAxis: false,
+                altAxis: false
+              }
+            }
+            ]        
+          }      
+        };
+        window.tippy(annoteTarget, config); 
+      }
+  const findCites = (el) => {
+    const parentEl = el.parentElement;
+    if (parentEl) {
+      const cites = parentEl.dataset.cites;
+      if (cites) {
+        return {
+          el,
+          cites: cites.split(' ')
+        };
+      } else {
+        return findCites(el.parentElement)
+      }
+    } else {
+      return undefined;
+    }
+  };
+  var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+  for (var i=0; i<bibliorefs.length; i++) {
+    const ref = bibliorefs[i];
+    const citeInfo = findCites(ref);
+    if (citeInfo) {
+      tippyHover(citeInfo.el, function() {
+        var popup = window.document.createElement('div');
+        citeInfo.cites.forEach(function(cite) {
+          var citeDiv = window.document.createElement('div');
+          citeDiv.classList.add('hanging-indent');
+          citeDiv.classList.add('csl-entry');
+          var biblioDiv = window.document.getElementById('ref-' + cite);
+          if (biblioDiv) {
+            citeDiv.innerHTML = biblioDiv.innerHTML;
+          }
+          popup.appendChild(citeDiv);
+        });
+        return popup.innerHTML;
+      });
+    }
+  }
+});
+</script>
+<script src="https://giscus.app/client.js" data-repo="162348/162348.github.io" data-repo-id="R_kgDOKlfKYQ" data-category="Announcements" data-category-id="DIC_kwDOKlfKYc4CgDmb" data-mapping="pathname" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="top" data-theme="light" data-lang="en" crossorigin="anonymous" data-loading="lazy" async="">
+</script>
+<input type="hidden" id="giscus-base-theme" value="light">
+<input type="hidden" id="giscus-alt-theme" value="dark">
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+      <ul class="footer-items list-unstyled">
+    <li class="nav-item">
+    <a class="nav-link" href="https://162348.github.io/">
+<p>Hirofumi Shiba</p>
+</a>
+  </li>  
+</ul>
+    </div>   
+    <div class="nav-footer-center">
+      &nbsp;
+    </div>
+    <div class="nav-footer-right">
+      <ul class="footer-items list-unstyled">
+    <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/162348/162348.github.io/">
+      <i class="bi bi-github" role="img">
+</i> 
+    </a>
+  </li>  
+    <li class="nav-item compact">
+    <a class="nav-link" href="https://twitter.com/ano2math5">
+      <i class="bi bi-twitter" role="img">
+</i> 
+    </a>
+  </li>  
+    <li class="nav-item compact">
+    <a class="nav-link" href="mailto:shiba.hirofumi@ism.ac.jp">
+      <i class="bi bi-envelope" role="img">
+</i> 
+    </a>
+  </li>  
+    <li class="nav-item compact">
+    <a class="nav-link" href="../../../blog.xml">
+      <i class="bi bi-rss" role="img">
+</i> 
+    </a>
+  </li>  
+</ul>
+    </div>
+  </div>
+</footer>
+
+
+
+
+</body></html>
